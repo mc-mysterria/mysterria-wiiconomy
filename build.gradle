@@ -88,7 +88,7 @@ dependencies {
     compileOnly("io.papermc.paper:paper-api:26.4.build.+")
     compileOnly "net.milkbowl.vault:VaultUnlockedAPI:2.19"
     compileOnly 'me.clip:placeholderapi:2.11.6'
-    implementation("xyz.xenondevs.invui:invui:2.3.1")
+    implementation("xyz.xenondevs.invui:invui:2.6.0")
     compileOnly 'org.projectlombok:lombok:1.18.44'
     annotationProcessor 'org.projectlombok:lombok:1.18.44'
     compileOnly('net.citizensnpcs:citizens-main:2.0.43-SNAPSHOT') {
