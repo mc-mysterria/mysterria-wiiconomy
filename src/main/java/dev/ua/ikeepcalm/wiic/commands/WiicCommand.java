@@ -171,7 +171,7 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
     }
 
     private void showMoneyFlow(CommandSender sender, String[] args) {
-        if (plugin.getMoneyFlow() == null) {
+        if (plugin.getLedger() == null) {
             sender.sendMessage(Component.text("Money flow log is not running (needs iConomyUnlocked).").color(NamedTextColor.RED));
             return;
         }
@@ -182,7 +182,7 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /wiic money [days]").color(NamedTextColor.YELLOW));
             return;
         }
-        plugin.getMoneyFlow().summarize(days).thenAccept(lines -> Bukkit.getScheduler().runTask(plugin,
+        plugin.getLedger().summarize(days).thenAccept(lines -> Bukkit.getScheduler().runTask(plugin,
                 () -> lines.forEach(line -> sender.sendMessage(Component.text(line).color(NamedTextColor.GOLD)))))
                 .exceptionally(e -> {
                     plugin.getLogger().warning("Money flow summary failed: " + e);

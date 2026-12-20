@@ -3,7 +3,7 @@ package dev.ua.ikeepcalm.wiic;
 import dev.ua.ikeepcalm.wiic.commands.*;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
-import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyFlowService;
+import dev.ua.ikeepcalm.wiic.domain.money.service.LedgerService;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketModule;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopCatalog;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopPricing;
@@ -46,7 +46,7 @@ public class WIIC extends JavaPlugin {
     private MarketModule marketModule;
 
     @Getter
-    private MoneyFlowService moneyFlow;
+    private LedgerService ledger;
 
     public static String getNamespace() {
         return pluginNamespace;
@@ -81,8 +81,8 @@ public class WIIC extends JavaPlugin {
             return;
         }
 
-        moneyFlow = new MoneyFlowService(this);
-        if (!moneyFlow.start()) moneyFlow = null;
+        ledger = new LedgerService(this);
+        if (!ledger.start()) ledger = null;
 
         // Underground Market — optional module; needs Vault, so wired after setupEconomy().
         marketModule = MarketModule.enableIfConfigured(this);
@@ -117,7 +117,7 @@ public class WIIC extends JavaPlugin {
     @Override
     public void onDisable() {
         if (marketModule != null) marketModule.shutdown();
-        if (moneyFlow != null) moneyFlow.stop();
+        if (ledger != null) ledger.stop();
         if (shopServices != null) shopServices.marketIndex().stop();
         // Static, so it survives a plugin reload. A purchase whose callback was dropped
         // during shutdown would otherwise leave that player permanently unable to buy.

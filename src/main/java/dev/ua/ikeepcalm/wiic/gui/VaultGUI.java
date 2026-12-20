@@ -5,6 +5,7 @@ import dev.ua.ikeepcalm.wiic.domain.wallet.models.WalletData;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
+import dev.ua.ikeepcalm.wiic.domain.money.service.LedgerService;
 import dev.ua.ikeepcalm.wiic.utils.*;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -281,7 +282,9 @@ public class VaultGUI {
         if (amount == 0) return;
         BigDecimal before = currentBalance(player);
         TransactionLogger.logBalance(player, before, "before deposit");
+        LedgerService.tag("wiic:deposit", null, "self", null);
         boolean success = VaultUtil.deposit(player.getUniqueId(), amount);
+        LedgerService.clearTag();
         TransactionLogger.logDeposit(player, item, amount, success);
         TransactionLogger.logBalance(player, currentBalance(player), "after deposit");
         if (!success) {
@@ -313,7 +316,9 @@ public class VaultGUI {
         if (amount == 0) return false;
         BigDecimal before = currentBalance(player);
         TransactionLogger.logBalance(player, before, "before withdraw");
+        LedgerService.tag("wiic:withdraw", null, "self", null);
         boolean success = VaultUtil.withdraw(player.getUniqueId(), amount);
+        LedgerService.clearTag();
         TransactionLogger.logWithdraw(player, item, amount, success);
         TransactionLogger.logBalance(player, currentBalance(player), "after withdraw");
         if (!success) {
@@ -341,7 +346,9 @@ public class VaultGUI {
         }
         BigDecimal before = currentBalance(player);
         TransactionLogger.logBalance(player, before, "before sell");
+        LedgerService.tag("wiic:ore_sale", null, "self", null);
         boolean success = VaultUtil.deposit(player.getUniqueId(), value);
+        LedgerService.clearTag();
         TransactionLogger.logSell(player, item, value, success);
         TransactionLogger.logBalance(player, currentBalance(player), "after sell");
         if (!success) {
