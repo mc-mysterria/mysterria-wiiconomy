@@ -22,6 +22,7 @@ import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ProxiedCommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -49,7 +50,9 @@ public class MarketAdminCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
-        if (!(sender instanceof Player player)) {
+        // "execute as <player> run wiicmarket ..." from the console arrives wrapped in a proxy
+        CommandSender actor = sender instanceof ProxiedCommandSender proxied ? proxied.getCallee() : sender;
+        if (!(actor instanceof Player player)) {
             sender.sendMessage(Component.text("Players only.").color(NamedTextColor.RED));
             return true;
         }
