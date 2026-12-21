@@ -9,6 +9,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.db.TransactionDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.integration.CourierHook;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.CourierContract;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
@@ -291,7 +292,10 @@ public class CourierService {
     private void chargeFee(Player player, UUID uuid, long fee) {
         if (fee <= 0) return;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            if (!VaultUtil.withdraw(uuid, fee)) {
+            MoneyLedger.tag("wiic:market_courier_fee", null, "self", null);
+            boolean paid = VaultUtil.withdraw(uuid, fee);
+            MoneyLedger.clearTag();
+            if (!paid) {
                 TransactionLogger.logNote(player, "MARKET COURIER fee of " + fee + " coppets went uncollected");
                 plugin.getLogger().warning("Courier fee of " + fee + " coppets could not be collected from " + uuid);
             }

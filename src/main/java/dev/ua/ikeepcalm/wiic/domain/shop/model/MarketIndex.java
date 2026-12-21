@@ -3,6 +3,7 @@ package dev.ua.ikeepcalm.wiic.domain.shop.model;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.scheduler.BukkitTask;
@@ -10,7 +11,13 @@ import org.bukkit.scheduler.BukkitTask;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The shop's money-sink regulator. Coppets spent in {@code /shop} are destroyed
@@ -82,7 +89,16 @@ public class MarketIndex {
 
         double supply;
         try {
-            supply = shopConfig.onlineSampleOnly() ? sampleOnlineSupply() : sampleFullSupply();
+            if (shopConfig.medianActiveSource()) {
+                Double medianVal = sampleMedianActiveWallet();
+                if (medianVal == null) {
+                    // Not enough active players yet: keep neutral/current multiplier.
+                    return;
+                }
+                supply = medianVal;
+            } else {
+                supply = shopConfig.onlineSampleOnly() ? sampleOnlineSupply() : sampleFullSupply();
+            }
         } catch (Exception e) {
             plugin.getLogger().warning("Market supply scan failed: " + e.getMessage());
             return;
@@ -123,6 +139,39 @@ public class MarketIndex {
             if (balance != null) total += balance.doubleValue();
         }
         return total;
+    }
+
+    /**
+     * Median wallet balance among players active within {@code market.active-window-days},
+     * excluding system accounts such as The Narrator. Returns null when fewer than
+     * {@code market.min-active-players} qualify.
+     */
+    private Double sampleMedianActiveWallet() {
+        long cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(shopConfig.activeWindowDays());
+        Set<String> excluded = shopConfig.excludedAccounts();
+        List<Double> wallets = new ArrayList<>();
+        for (Map.Entry<UUID, String> entry : WIIC.getEcon().getUUIDNameMap().entrySet()) {
+            UUID uuid = entry.getKey();
+            String name = entry.getValue();
+            if (name != null && excluded.contains(name.toLowerCase())) continue;
+            if (excluded.contains(uuid.toString().toLowerCase())) continue;
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(uuid);
+            if (!offline.isOnline() && offline.getLastSeen() < cutoff) continue;
+            BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", uuid);
+            if (balance != null) wallets.add(balance.doubleValue());
+        }
+        if (wallets.size() < shopConfig.minActivePlayers()) return null;
+        return computeMedian(wallets);
+    }
+
+    /** Pure median helper (visible for tests). */
+    public static double computeMedian(List<Double> values) {
+        if (values == null || values.isEmpty()) return 0.0;
+        List<Double> sorted = new ArrayList<>(values);
+        Collections.sort(sorted);
+        int mid = sorted.size() / 2;
+        if (sorted.size() % 2 == 1) return sorted.get(mid);
+        return (sorted.get(mid - 1) + sorted.get(mid)) / 2.0;
     }
 
     private void load() {

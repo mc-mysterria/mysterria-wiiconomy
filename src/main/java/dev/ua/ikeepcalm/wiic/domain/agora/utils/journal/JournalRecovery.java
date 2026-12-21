@@ -11,6 +11,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.LedgerEntry;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.source.ListingState;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -193,7 +194,10 @@ public class JournalRecovery {
         UUID buyer = entry.player();
         long amount = entry.amount();
         return () -> {
-            if (!VaultUtil.deposit(buyer, amount)) {
+            MoneyLedger.tag("wiic:market_recovery_refund", "listing:" + listingId, "server", null);
+            boolean refunded = VaultUtil.deposit(buyer, amount);
+            MoneyLedger.clearTag();
+            if (!refunded) {
                 plugin.getLogger().severe("Recovery refund of " + amount + " coppets to "
                         + buyer + " FAILED — manual repair needed");
             } else {

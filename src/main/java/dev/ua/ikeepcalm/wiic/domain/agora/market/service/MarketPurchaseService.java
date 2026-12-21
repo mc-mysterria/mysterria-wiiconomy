@@ -16,6 +16,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.source.ListingState;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.SaleNotifier;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.Bukkit;
@@ -134,7 +135,9 @@ public class MarketPurchaseService {
         }
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            MoneyLedger.tag("wiic:market_buy", "listing:" + listing.id(), "self", null);
             boolean withdrawn = VaultUtil.withdraw(uuid, price);
+            MoneyLedger.clearTag();
             if (!withdrawn) {
                 TransactionLogger.logNote(buyer, "MARKET BUY withdraw of " + price + " coppets failed for listing " + listing.id());
                 journal.remove(attemptId);
@@ -235,7 +238,9 @@ public class MarketPurchaseService {
 
     private void refund(Player buyer, UUID uuid, long amount, String reason) {
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            MoneyLedger.tag("wiic:market_buy_refund", null, "self", null);
             boolean refunded = VaultUtil.deposit(uuid, amount);
+            MoneyLedger.clearTag();
             TransactionLogger.logNote(buyer, "MARKET BUY refund of " + amount + " coppets (" + reason + ") "
                     + (refunded ? "OK" : "FAILED"));
             if (!refunded) plugin.getLogger().severe("Failed to refund " + amount + " coppets to " + uuid);

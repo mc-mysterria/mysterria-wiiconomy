@@ -15,8 +15,12 @@ public class WalletRecipe {
 
     public WalletRecipe(JavaPlugin plugin) {
         createWalletRecipe(plugin);
-        createLickRecipe(plugin);
-        createCoppetRecipe(plugin);
+        // When mint marks are enabled, coin splitting goes through /shatter or VaultGUI
+        // so the input coin is burned and the output coins receive fresh mint marks.
+        if (!plugin.getConfig().getBoolean("ledger.mint-marks", true)) {
+            createLickRecipe(plugin);
+            createCoppetRecipe(plugin);
+        }
     }
 
     public void createWalletRecipe(JavaPlugin plugin) {

@@ -14,9 +14,9 @@ import java.util.UUID;
  * <p>Field names follow the economy-changes spec: {@code n} (running number),
  * {@code t} (UTC ISO instant), {@code kind}, {@code acct}/{@code name},
  * {@code delta}/{@code before}/{@code after} (coppets), {@code src},
- * {@code reason}, {@code ref}, {@code actor}, {@code cmd}, {@code coin} and
- * {@code at}. Values are plain and immutable; a fraction anywhere is flagged by
- * the reconciler.
+ * {@code reason}, {@code ref}, {@code actor}, {@code cmd}, {@code coin},
+ * {@code at} and, on a /pay line, {@code fee}. Whole coppet amounts are written
+ * as whole numbers; a fraction is kept as-is so the reconciler can flag it.
  */
 public final class LedgerLine {
 
@@ -61,17 +61,23 @@ public final class LedgerLine {
 
     /** Signed coppet change; whole numbers expected. */
     public LedgerLine delta(Double value) {
-        if (value != null) fields.put("delta", value);
+        putMoney("delta", value);
         return this;
     }
 
     public LedgerLine before(Double value) {
-        if (value != null) fields.put("before", value);
+        putMoney("before", value);
         return this;
     }
 
     public LedgerLine after(Double value) {
-        if (value != null) fields.put("after", value);
+        putMoney("after", value);
+        return this;
+    }
+
+    /** Fee destroyed on a /pay line, in coppets. */
+    public LedgerLine fee(Double value) {
+        putMoney("fee", value);
         return this;
     }
 
@@ -122,6 +128,18 @@ public final class LedgerLine {
         return this;
     }
 
+    /** Alert text or another short human-readable message. */
+    public LedgerLine msg(String message) {
+        if (message != null && !message.isEmpty()) fields.put("msg", message);
+        return this;
+    }
+
+    /** Any extra named field (hold id, player uuid, snapshot totals, and so on). */
+    public LedgerLine field(String key, Object value) {
+        if (key != null && value != null) fields.put(key, value);
+        return this;
+    }
+
     public Kind kind() {
         return kind;
     }
@@ -136,5 +154,14 @@ public final class LedgerLine {
         all.put("n", n);
         all.putAll(fields);
         return GSON.toJson(all);
+    }
+
+    private void putMoney(String key, Double value) {
+        if (value == null) return;
+        if (Double.isFinite(value) && value == Math.rint(value) && Math.abs(value) < 1e15) {
+            fields.put(key, value.longValue());
+        } else {
+            fields.put(key, value);
+        }
     }
 }

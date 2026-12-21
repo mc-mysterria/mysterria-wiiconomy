@@ -217,7 +217,7 @@ ores:
   OTHER: 0.0
 
 minimum-value: 0
-daily-limit: 128
+daily-limit: 384
 
 # Coin deposits, withdrawals and splits can be turned off as a kill switch while
 # the wallet balance, /pay and shops keep working. See /wiic coins on|off.
@@ -257,6 +257,13 @@ ledger:
     freeze-mark-count: 3
     freeze-window-minutes: 60
     freeze-value-coppets: 4096
+    # Daily per-player faucet alert thresholds (coppets).
+    faucet-limit-low: 2048
+    faucet-limit-seq7: 4096
+    faucet-limit-seq5: 8192
+    # Source spike alert: today > multiplier * 7d average AND > min-coppets.
+    spike-multiplier: 3.0
+    spike-min-coppets: 2000
 
 # Appraisal detail lines shown in the SellingGUI item preview lore.
 # All values support MiniMessage formatting. Use %value% for the numeric placeholder.
@@ -272,7 +279,7 @@ appraiser:
 villagers:
   version: 2
   emeralds-to-coppets-multiplier: 1.0
-  convert-trade-results: true
+  convert-trade-results: false
   use-coins-only-for-rare-items: true
 
 debug:

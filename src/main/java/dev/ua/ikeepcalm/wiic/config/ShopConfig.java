@@ -116,8 +116,33 @@ public class ShopConfig {
         return Math.max(1, config.getInt("market.scan-interval-minutes", 10));
     }
 
+    public String supplySource() {
+        return config.getString("market.supply-source", "vault-scan");
+    }
+
     public boolean onlineSampleOnly() {
-        return "online-sample".equalsIgnoreCase(config.getString("market.supply-source", "vault-scan"));
+        return "online-sample".equalsIgnoreCase(supplySource());
+    }
+
+    public boolean medianActiveSource() {
+        return "median-active".equalsIgnoreCase(supplySource());
+    }
+
+    public int activeWindowDays() {
+        return Math.max(1, config.getInt("market.active-window-days", 7));
+    }
+
+    public int minActivePlayers() {
+        return Math.max(1, config.getInt("market.min-active-players", 5));
+    }
+
+    public Set<String> excludedAccounts() {
+        Set<String> out = new HashSet<>();
+        out.add("the narrator");
+        for (String name : config.getStringList("market.exclude-accounts")) {
+            if (name != null && !name.isBlank()) out.add(name.toLowerCase());
+        }
+        return out;
     }
 
     public double baseline() {

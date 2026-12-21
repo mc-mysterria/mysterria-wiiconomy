@@ -3,7 +3,7 @@ version: '${version}'
 main: dev.ua.ikeepcalm.wiic.WIIC
 api-version: '26.4'
 depend: [ iConomyUnlocked, Vault ]
-softdepend: [ Citizens, Lands, Worlds, UndeadPostmans, CircleOfImagination ]
+softdepend: [ Citizens, Lands, Worlds, UndeadPostmans, CircleOfImagination, SacredOrder, MysterriaFactions ]
 commands:
   wallet:
     description: Check your wallet debug information
@@ -17,15 +17,40 @@ commands:
     description: Open the building-block market
     usage: /shop
     permission: wiic.shop
+  pay:
+    description: Pay coppets to another player (2% fee, minimum 1 coppet)
+    usage: /pay <player> <amount>
+    permission: wiic.pay
+  ledger:
+    description: Staff economy ledger and coin hold management
+    usage: /ledger <player|mark|today|week|alerts|release|keep|hold|unhold|reconcile|report>
+    permission: wiic.ledger
   wiic:
     description: WIIC main command
-    usage: /wiic <reload|restore|debug|version|shop-audit>
+    usage: /wiic <reload|restore|debug|version|shop-audit|money|coins|veil>
     permission: wiic.admin
   wiicmarket:
     description: Underground Market admin command
     usage: /wiicmarket <npc|entrance|plot|bounds|open|reload>
     permission: wiic.market.admin
 permissions:
+  wiic.pay:
+    description: Send coppets to another player with /pay
+    default: true
+  wiic.ledger:
+    description: Read-only access to /ledger
+    default: op
+  wiic.ledger.admin:
+    description: Manage coin holds, reconciliation, and reports via /ledger
+    default: op
+    children:
+      wiic.ledger: true
+  wiic.ledger.alerts:
+    description: Receive in-game ledger alerts
+    default: op
+  wiic.shop.legacy:
+    description: Keep /shop open when the Underground Market is enabled
+    default: op
   wiic.market.admin:
     description: Full control of the Underground Market; implies wiic.market.bypass
     default: op

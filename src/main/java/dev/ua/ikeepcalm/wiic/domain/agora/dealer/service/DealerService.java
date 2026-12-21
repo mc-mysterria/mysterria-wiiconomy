@@ -10,6 +10,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.dealer.model.DealerItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.dealer.model.source.DealResult;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.journal.MarketJournal;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.FileUtil;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
@@ -158,7 +159,10 @@ public class DealerService {
         }
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            if (!VaultUtil.withdraw(uuid, item.getPrice())) {
+            MoneyLedger.tag("wiic:market_dealer_buy", "dealer:" + itemId, "self", null);
+            boolean paid = VaultUtil.withdraw(uuid, item.getPrice());
+            MoneyLedger.clearTag();
+            if (!paid) {
                 journal.remove(attemptId);
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     release(rotation, itemId, uuid);
@@ -170,7 +174,9 @@ public class DealerService {
                 journal.append(MarketJournal.Type.DEALER_PAID, attemptId, uuid, item.getPrice(), null, itemId);
             } catch (IllegalStateException e) {
                 plugin.getLogger().severe("Market journal marker write failed after dealer withdraw, refunding: " + e.getMessage());
+                MoneyLedger.tag("wiic:market_dealer_refund", "dealer:" + itemId, "self", null);
                 boolean refunded = VaultUtil.deposit(uuid, item.getPrice());
+                MoneyLedger.clearTag();
                 TransactionLogger.logNote(buyer, "MARKET DEALER refund of " + item.getPrice() + " coppets (journal write failed) "
                         + (refunded ? "OK" : "FAILED"));
                 if (!refunded) plugin.getLogger().severe("Failed to refund " + item.getPrice() + " coppets to " + uuid);

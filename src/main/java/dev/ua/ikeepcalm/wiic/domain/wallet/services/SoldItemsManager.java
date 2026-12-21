@@ -8,8 +8,18 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HexFormat;
 
+/**
+ * Tracks daily ore-appraiser sales per player AND per hashed IP address so multiple
+ * accounts on the same connection share the daily cap (the lower remaining allowance wins).
+ */
 public class SoldItemsManager {
     private final WIIC plugin;
     private final File soldItemsFile;
@@ -25,51 +35,93 @@ public class SoldItemsManager {
         soldItemsConfig = YamlConfiguration.loadConfiguration(soldItemsFile);
     }
 
-    /**
-     * Every method is synchronized on this manager. Selling runs on the async scheduler
-     * pool, so two players selling on the same tick land here on different threads — an
-     * unguarded read-modify-write would drop one player's tally (letting them sell past the
-     * daily limit), and two concurrent saves can leave a half-written sold-items.yml.
-     */
+    /** Stable privacy-preserving bucket key for an IP address. */
+    public static String hashIp(String ip) {
+        if (ip == null || ip.isBlank()) return null;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(("wiic-ore-ip|" + ip.trim()).getBytes(StandardCharsets.UTF_8));
+            return "ip_" + HexFormat.of().formatHex(digest).substring(0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            return "ip_" + Integer.toHexString(ip.hashCode());
+        }
+    }
+
+    private static String ipKey(Player player) {
+        if (player == null) return null;
+        InetSocketAddress addr = player.getAddress();
+        if (addr == null || addr.getAddress() == null) return null;
+        return hashIp(addr.getAddress().getHostAddress());
+    }
+
     public synchronized void setSoldValue(Player player, int value) {
+        int clamped = Math.max(0, value);
         String currentDate = getCurrentDate();
-        ConfigurationSection playerSection = soldItemsConfig.getConfigurationSection(player.getUniqueId().toString());
-        if (playerSection != null) {
-            for (String date : playerSection.getKeys(false)) {
-                if (!date.equals(currentDate)) {
-                    playerSection.set(date, null);
-                }
-            }
-            playerSection.set(currentDate, value);
-        } else {
-            soldItemsConfig.set(player.getUniqueId() + "." + currentDate, value);
+        setBucketValue(player.getUniqueId().toString(), currentDate, clamped);
+        String ipBucket = ipKey(player);
+        if (ipBucket != null) {
+            setBucketValue(ipBucket, currentDate, clamped);
         }
         saveSoldItems();
     }
 
     /**
-     * Adds to today's tally as one indivisible step, and reports the new total. Callers must
-     * use this rather than get-then-set: the gap between the two is exactly where a second
-     * sale slips through uncounted.
+     * Adds to today's tally for both the account and its hashed IP bucket as one
+     * indivisible step, and reports the higher of the two totals.
      */
     public synchronized int addSoldValue(Player player, int delta) {
-        int updated = getSoldValue(player) + delta;
-        setSoldValue(player, updated);
-        return updated;
+        String currentDate = getCurrentDate();
+        String playerKey = player.getUniqueId().toString();
+        int playerUpdated = Math.max(0, getBucketValue(playerKey, currentDate) + delta);
+        setBucketValue(playerKey, currentDate, playerUpdated);
+
+        int effective = playerUpdated;
+        String ipBucket = ipKey(player);
+        if (ipBucket != null) {
+            int ipUpdated = Math.max(0, getBucketValue(ipBucket, currentDate) + delta);
+            setBucketValue(ipBucket, currentDate, ipUpdated);
+            effective = Math.max(effective, ipUpdated);
+        }
+        saveSoldItems();
+        return effective;
     }
 
     public synchronized boolean tryReserve(Player player, int value) {
+        if (value <= 0) return false;
         if (value > getAvailableSellingAmount(player)) return false;
         addSoldValue(player, value);
         return true;
     }
 
     public synchronized int getSoldValue(Player player) {
-        return soldItemsConfig.getInt(player.getUniqueId() + "." + getCurrentDate(), 0);
+        String currentDate = getCurrentDate();
+        int playerSold = getBucketValue(player.getUniqueId().toString(), currentDate);
+        String ipBucket = ipKey(player);
+        int ipSold = ipBucket != null ? getBucketValue(ipBucket, currentDate) : 0;
+        return Math.max(playerSold, ipSold);
     }
 
     public synchronized int getAvailableSellingAmount(Player player) {
-        return plugin.getConfig().getInt("daily-limit", 0) - getSoldValue(player);
+        int limit = plugin.getConfig().getInt("daily-limit", 384);
+        return Math.max(0, limit - getSoldValue(player));
+    }
+
+    private int getBucketValue(String key, String currentDate) {
+        return soldItemsConfig.getInt(key + "." + currentDate, 0);
+    }
+
+    private void setBucketValue(String key, String currentDate, int value) {
+        ConfigurationSection section = soldItemsConfig.getConfigurationSection(key);
+        if (section != null) {
+            for (String date : section.getKeys(false)) {
+                if (!date.equals(currentDate)) {
+                    section.set(date, null);
+                }
+            }
+            section.set(currentDate, value);
+        } else {
+            soldItemsConfig.set(key + "." + currentDate, value);
+        }
     }
 
     private void saveSoldItems() {
@@ -81,6 +133,6 @@ public class SoldItemsManager {
     }
 
     private String getCurrentDate() {
-        return LocalDate.now().toString();
+        return LocalDate.now(ZoneOffset.UTC).toString();
     }
 }

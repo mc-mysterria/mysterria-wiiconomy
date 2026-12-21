@@ -6,6 +6,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.db.MarketDatabase;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.TransactionDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.LedgerEntry;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.journal.MarketJournal;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.Bukkit;
@@ -56,6 +57,15 @@ public class LedgerService {
     public record Summary(List<LedgerEntry> entries, long total) {
     }
 
+    public long totalUnclaimedSync() {
+        try {
+            return db.awaitLoad("ledger-unclaimed-total", LedgerDao::sumAllUnclaimed);
+        } catch (Exception e) {
+            plugin.getLogger().warning("Could not sum unclaimed market proceeds: " + e.getMessage());
+            return 0L;
+        }
+    }
+
     public void summary(Player owner, Consumer<Summary> callback) {
         db.submitThenMain(conn -> new Summary(
                         LedgerDao.unclaimedEntries(conn, owner.getUniqueId(), PAGE_SIZE),
@@ -95,7 +105,9 @@ public class LedgerService {
             }
 
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                MoneyLedger.tag("wiic:market_claim", "claim:" + batchId, "self", null);
                 boolean deposited = VaultUtil.deposit(uuid, sum);
+                MoneyLedger.clearTag();
                 if (!deposited) {
                     TransactionLogger.logNote(owner, "MARKET LEDGER claim deposit of " + sum + " coppets FAILED");
                     journal.remove(batchId);
