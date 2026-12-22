@@ -18,6 +18,8 @@ import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
 import dev.ua.ikeepcalm.wiic.utils.PriceInput;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -50,7 +52,7 @@ public class MarketAdminCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(Component.text("Players only.").color(NamedTextColor.RED));
+            handleConsole(sender, args);
             return true;
         }
         if (args.length == 0) {
@@ -176,6 +178,39 @@ public class MarketAdminCommand implements CommandExecutor, TabCompleter {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    /** Setting up the market world without a player in it. */
+    private void handleConsole(CommandSender sender, String[] args) {
+        World world = module.getConfig().world();
+        MarketNpcRole role = args.length >= 3 ? MarketNpcRole.fromString(args[2]) : null;
+        if (world != null && args.length == 7 && args[0].equalsIgnoreCase("npc") && args[1].equalsIgnoreCase("create")
+                && role != null && role != MarketNpcRole.PLOT_VENDOR && module.getNpcService() != null) {
+            try {
+                Location spot = new Location(world, Double.parseDouble(args[3]), Double.parseDouble(args[4]),
+                        Double.parseDouble(args[5]), Float.parseFloat(args[6]), 0f);
+                int id = module.getNpcService().create(role, null, spot).getId();
+                sender.sendMessage(Component.text("Market NPC " + role + " created with id " + id + "."));
+            } catch (NumberFormatException e) {
+                sender.sendMessage(Component.text("Not a coordinate: " + e.getMessage()).color(NamedTextColor.RED));
+            }
+            return;
+        }
+        if (world != null && args.length == 3 && args[0].equalsIgnoreCase("plot") && args[1].equalsIgnoreCase("snapshot")) {
+            PlotService plots = module.getServices().plots();
+            for (PlotRegion region : plots.allRegions()) {
+                if (!args[2].equalsIgnoreCase("all") && !args[2].equalsIgnoreCase(region.id())) continue;
+                if (plots.rental(region.id()) != null) {
+                    sender.sendMessage(Component.text("Plot " + region.id() + " is rented, skipped.").color(NamedTextColor.RED));
+                    continue;
+                }
+                plots.captureSnapshot(region, saved -> sender.sendMessage(Component.text(
+                        "Plot " + region.id() + (saved ? " snapshot saved." : " snapshot failed, see the log."))));
+            }
+            return;
+        }
+        sender.sendMessage(Component.text("From the console, with the market world loaded: wiicmarket npc create <role>"
+                + " <x> <y> <z> <yaw> | wiicmarket plot snapshot <id|all>").color(NamedTextColor.RED));
     }
 
     private void handleNpc(Player player, String[] args) {
