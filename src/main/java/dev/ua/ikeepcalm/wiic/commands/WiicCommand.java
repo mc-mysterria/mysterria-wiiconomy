@@ -145,7 +145,7 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
         ShopCatalog catalog = services.catalog();
         StringBuilder sb = new StringBuilder();
         sb.append("WIIC shop catalogue audit — ").append(catalog.all().size()).append(" materials\n");
-        sb.append(String.format("%-32s %-12s %-16s %10s%n", "MATERIAL", "CATEGORY", "FAMILY", "UNIT PRICE"));
+        sb.append(String.format("%-32s %-12s %-16s %10s %7s%n", "MATERIAL", "CATEGORY", "FAMILY", "UNIT PRICE", "SHARDS"));
 
         List<ShopEntry> entries = new java.util.ArrayList<>(catalog.all());
         entries.sort(java.util.Comparator
@@ -155,8 +155,9 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
 
         for (ShopEntry entry : entries) {
             long unitPrice = services.pricing().unitPrice(entry.material());
-            sb.append(String.format("%-32s %-12s %-16s %10d%n",
-                    entry.material().name(), entry.category().name(), entry.family(), unitPrice));
+            sb.append(String.format("%-32s %-12s %-16s %10d %7s%n",
+                    entry.material().name(), entry.category().name(), entry.family(), unitPrice,
+                    catalog.isForShards(entry.material()) ? "yes" : "no"));
         }
 
         File file = new File(plugin.getDataFolder(), "shop-audit.txt");

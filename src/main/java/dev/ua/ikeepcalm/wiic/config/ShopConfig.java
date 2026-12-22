@@ -70,7 +70,11 @@ public class ShopConfig {
     }
 
     public List<Pattern> excludeNamePatterns() {
-        return config.getStringList("catalog.exclude-name-patterns").stream()
+        return patterns("catalog.exclude-name-patterns");
+    }
+
+    private List<Pattern> patterns(String path) {
+        return config.getStringList(path).stream()
                 .map(Pattern::compile)
                 .toList();
     }
@@ -106,6 +110,18 @@ public class ShopConfig {
                 .max(Comparator.comparingInt(String::length))
                 .map(section::getDouble)
                 .orElse(1.0);
+    }
+
+    // -------------------------------------------------------------------------
+    // Energy Shards
+    // -------------------------------------------------------------------------
+
+    public int coppetsPerShard() {
+        return Math.max(1, config.getInt("shards.coppets-per-shard", 5));
+    }
+
+    public List<Pattern> shardExcludePatterns() {
+        return patterns("shards.exclude-name-patterns");
     }
 
     // -------------------------------------------------------------------------
@@ -162,6 +178,7 @@ public class ShopConfig {
     // -------------------------------------------------------------------------
 
     public String message(String key, String def) {
-        return config.getString("messages." + key, def);
+        String text = config.getString("messages." + key);
+        return text != null ? text : def;
     }
 }

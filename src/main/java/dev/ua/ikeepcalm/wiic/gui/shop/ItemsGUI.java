@@ -32,7 +32,8 @@ import java.util.Map;
  * previous-page} / {@code next-page} / {@code page-indicator} (material/name/lore
  * only — these five are always placed at fixed slots, not config-positioned) /
  * {@code item-price} ({@code lore} appended to every catalogue item, supports
- * {@code %unit-price%}).
+ * {@code %unit-price%}; {@code shard-lore} follows the price line of blocks that
+ * Energy Shards can buy, supports {@code %shards%}/{@code %stack%}).
  */
 public class ItemsGUI {
 
@@ -123,6 +124,9 @@ public class ItemsGUI {
         List<String> priceLoreTemplate = config != null
                 ? config.getStringList("items.item-price.lore")
                 : List.of();
+        List<String> shardLoreTemplate = config != null
+                ? config.getStringList("items.item-price.shard-lore")
+                : List.of();
 
         int from = clampedPage * PAGE_SIZE;
         int to = Math.min(entries.size(), from + PAGE_SIZE);
@@ -130,7 +134,10 @@ public class ItemsGUI {
         for (int i = from; i < to; i++) {
             ShopEntry entry = entries.get(i);
             long unitPrice = services.pricing().unitPrice(entry.material());
-            ItemStack display = buildEntryDisplay(entry, unitPrice, priceLoreTemplate);
+            int stack = entry.material().getMaxStackSize();
+            long stackShards = services.pricing().shardPrice(entry.material(), stack);
+            ItemStack display = buildEntryDisplay(entry, unitPrice,
+                    addShardLore(priceLoreTemplate, shardLoreTemplate, stackShards, stack));
 
             gui.setItem(slot, Item.builder().setItemProvider(display)
                     .addClickHandler(_ -> new QuantityGUI(services, () -> render(player, entries, titleExtras, clampedPage))
@@ -148,6 +155,19 @@ public class ItemsGUI {
                 .setTitle(title)
                 .build()
                 .open();
+    }
+
+    private static List<String> addShardLore(List<String> priceLore, List<String> shardLore, long shards, int stack) {
+        if (shards < 0) return priceLore;
+        List<String> lines = new ArrayList<>();
+        for (String line : priceLore) {
+            lines.add(line);
+            if (!line.contains("%unit-price%")) continue;
+            for (String shardLine : shardLore) {
+                lines.add(shardLine.replace("%shards%", String.valueOf(shards)).replace("%stack%", String.valueOf(stack)));
+            }
+        }
+        return lines;
     }
 
     private static ItemStack buildEntryDisplay(ShopEntry entry, long unitPrice, List<String> loreTemplate) {

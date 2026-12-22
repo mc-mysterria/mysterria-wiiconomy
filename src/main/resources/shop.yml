@@ -59,6 +59,44 @@ pricing:
     _SLAB: 0.5
     _STAIRS: 1.5
 
+shards:
+  coppets-per-shard: 5
+  # Blocks that only coppets can buy: explosives, machines, raw materials, food, experience.
+  exclude-name-patterns:
+    - TNT
+    - COBWEB
+    - WITHER_ROSE
+    - CHORUS
+    - DRIED_GHAST
+    - CREAKING_HEART
+    - PISTON
+    - OBSERVER
+    - REPEATER
+    - COMPARATOR
+    - DAYLIGHT_DETECTOR
+    - TARGET
+    - TRIPWIRE_HOOK
+    - NOTE_BLOCK
+    - LIGHTNING_ROD
+    - "RAIL$"
+    - "^REDSTONE_(BLOCK|TORCH)$"
+    - COAL_BLOCK
+    - LAPIS_BLOCK
+    - "COPPER_BLOCK$"
+    - "(EXPOSED|WEATHERED|OXIDIZED)_COPPER$"
+    - QUARTZ_ORE
+    - GILDED_BLACKSTONE
+    - "^GLOWSTONE$"
+    - SLIME_BLOCK
+    - HONEY_BLOCK
+    - BONE_BLOCK
+    - "^SCULK$"
+    - "^BOOKSHELF$"
+    - "^CAMPFIRE$"
+    - "^NETHER_WART$"
+    - KELP
+    - "^(CACTUS|CAKE|HAY_BLOCK|MELON|SUGAR_CANE|WHEAT)$"
+
 market:
   # How often (in minutes) the server-wide money supply is rescanned, fully async.
   scan-interval-minutes: 10
@@ -201,6 +239,8 @@ items-gui:
         - "<gray>──────────────"
         - "<gray>ᴘʀɪᴄᴇ ᴇᴀᴄʜ: <#FFD700>%unit-price%"
         - "<gray>ᴄʟɪᴄᴋ ᴛᴏ ʙᴜʏ"
+      shard-lore:
+        - "<!italic><#9370BB>Or Energy Shards: <#7EC8E3>%shards%</#7EC8E3> for <#7EC8E3>%stack%</#7EC8E3>"
 
 quantity-gui:
   title: "<gold>ꞯᴜᴀɴᴛɪᴛʏ <gray>» <white>%item%"
@@ -266,6 +306,8 @@ quantity-gui:
       lore:
         - "<gray>ᴀᴍᴏᴜɴᴛ: <white>%amount%"
         - "<gray>ᴛᴏᴛᴀʟ: <#FFD700>%total%"
+      shard-lore:
+        - "<!italic><#9370BB>Or Energy Shards: <#7EC8E3>%shards%</#7EC8E3>"
     cancel:
       slot: [0, 5]
       material: RED_WOOL
@@ -280,12 +322,22 @@ confirm-gui:
     confirm:
       slot: [2, 3]
       material: LIME_WOOL
-      name: "<green>ᴄᴏɴꜰɪʀᴍ ᴘᴜʀᴄʜᴀsᴇ"
+      name: "<green>ᴘᴀʏ ᴡɪᴛʜ ᴄᴏᴘᴘᴇᴛs"
       lore:
         - "<gray>%amount%x %item%"
         - "<gray>ᴛᴏᴛᴀʟ: <#FFD700>%total%"
         - ""
         - "<gray>ᴄʟɪᴄᴋ ᴛᴏ ᴄᴏɴꜰɪʀᴍ"
+    confirm-shards:
+      slot: [4, 3]
+      material: AMETHYST_SHARD
+      name: "<!italic><#80FF80>✔ Pay with Energy Shards</#80FF80>"
+      lore:
+        - "<!italic><#7EC8E3>%amount%x</#7EC8E3> <#C0A8E0>%item%</#C0A8E0>"
+        - "<!italic><#9370BB>Energy Shards: <#7EC8E3>%shards%</#7EC8E3>"
+        - "<!italic><#9370BB>You carry: <#7EC8E3>%carried%</#7EC8E3>"
+        - ""
+        - "<!italic><#7EC8E3>Click</#7EC8E3> <#9370BB>to confirm</#9370BB>"
     cancel:
       slot: [6, 3]
       material: RED_WOOL
@@ -300,6 +352,8 @@ messages:
   price-changed: "<red>The price changed while you were confirming — please try again."
   purchase-failed: "<red>Purchase failed — please contact an administrator."
   purchase-success: "<green>Bought %amount%x %item% for %total%."
+  purchase-success-shards: "<white><glyph:mysterria_chat_reward></white> <#C0A8E0>Quartermaster</#C0A8E0> <#8B52B8>»</#8B52B8> <#D4C0F0>Bought <#7EC8E3>%amount%x</#7EC8E3> <#C0A8E0>%item%</#C0A8E0>. Energy Shards paid: <#7EC8E3>%total%</#7EC8E3>."
+  insufficient-shards: "<white><glyph:mysterria_chat_warning></white> <#C0A8E0>Quartermaster</#C0A8E0> <#8B52B8>»</#8B52B8> <#D4C0F0>You do not carry enough Energy Shards for this purchase."
   purchase-refunded: "<red>Something went wrong delivering your purchase — you've been refunded."
   cooldown: "<red>Please wait a moment before purchasing again."
   invalid-amount: "<red>Enter a whole number between 1 and %max%."

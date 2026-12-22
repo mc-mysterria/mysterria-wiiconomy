@@ -37,6 +37,7 @@ public class GuiUtil {
             Map.entry("confirm", "sacredorder:gui/check"),
             Map.entry("confirm-available", "sacredorder:gui/check"),
             Map.entry("confirm-unavailable", "sacredorder:gui/lock"),
+            Map.entry("confirm-shards", "sacredorder:gui/shard"),
             Map.entry("cancel", "sacredorder:gui/close"),
             Map.entry("search", "wiic:gui/search"),
             Map.entry("sort", "sacredorder:gui/stash_sort"),
@@ -141,8 +142,8 @@ public class GuiUtil {
     public static ItemStack createConfigItem(ConfigurationSection section, Player player, Map<String, String> extras) {
         if (section == null) return new ItemStack(Material.STONE);
 
-        String materialName = section.getString("material", "STONE");
-        Material material = Material.matchMaterial(materialName);
+        String materialName = section.getString("material");
+        Material material = materialName != null ? Material.matchMaterial(materialName) : null;
         ItemStack item = new ItemStack(material != null ? material : Material.STONE);
         var meta = item.getItemMeta();
         if (meta == null) return item;

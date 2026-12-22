@@ -1,5 +1,7 @@
 package dev.ua.ikeepcalm.wiic.domain.shop.model;
 
+import dev.ua.ikeepcalm.wiic.config.ShopConfig;
+import dev.ua.ikeepcalm.wiic.utils.ShardUtil;
 import org.bukkit.Material;
 
 /**
@@ -13,10 +15,12 @@ public class ShopPricing {
 
     private final ShopCatalog catalog;
     private final MarketIndex marketIndex;
+    private final ShopConfig shopConfig;
 
-    public ShopPricing(ShopCatalog catalog, MarketIndex marketIndex) {
+    public ShopPricing(ShopCatalog catalog, MarketIndex marketIndex, ShopConfig shopConfig) {
         this.catalog = catalog;
         this.marketIndex = marketIndex;
+        this.shopConfig = shopConfig;
     }
 
     /** Live unit price in coppets, or {@code -1} if the material isn't purchasable. */
@@ -32,5 +36,14 @@ public class ShopPricing {
         long unit = unitPrice(material);
         if (unit < 0) return -1;
         return unit * amount;
+    }
+
+    public long shardPrice(Material material, int amount) {
+        if (!ShardUtil.isAvailable() || !catalog.isForShards(material)) return -1;
+        return shardPrice(catalog.get(material).basePrice(), unitPrice(material), amount, shopConfig.coppetsPerShard());
+    }
+
+    static long shardPrice(long listPrice, long livePrice, int amount, int coppetsPerShard) {
+        return Math.ceilDiv(Math.max(listPrice, livePrice) * amount, coppetsPerShard);
     }
 }

@@ -57,6 +57,12 @@ public class TransactionLogger {
                 material.name().toLowerCase(), amount, coppets, marketIndex, success ? "OK" : "FAILED"));
     }
 
+    public static void logShardPurchase(Player player, Material material, int amount, long shards, double marketIndex) {
+        write(player, String.format(
+                "PURCHASE %-18s x%-5d <- %d energy shards   index=%.3f   OK",
+                material.name().toLowerCase(), amount, shards, marketIndex));
+    }
+
     public static void logBalance(Player player, BigDecimal balance, String note) {
         write(player, String.format("BALANCE  %s coppets (%s)", balance.toPlainString(), note));
     }
