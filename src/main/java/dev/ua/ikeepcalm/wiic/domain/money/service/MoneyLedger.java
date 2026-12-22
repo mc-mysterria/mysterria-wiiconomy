@@ -188,18 +188,18 @@ public class MoneyLedger implements Listener {
             updatePrevious = lookup.findVirtual(updateClass, "getPrevious", MethodType.methodType(double.class));
             updateBalance = lookup.findVirtual(updateClass, "getBalance", MethodType.methodType(double.class));
 
+            Class<?> holdingsClass = Class.forName("io.github.townyadvanced.iconomy.system.Holdings", true, loader);
             Class<? extends Event> setClass = Class.forName(SET_EVENT, true, loader).asSubclass(Event.class);
-            setAccount = lookup.findVirtual(setClass, "getAccount", MethodType.methodType(Object.class));
+            setAccount = lookup.findVirtual(setClass, "getAccount", MethodType.methodType(holdingsClass));
             setBalance = lookup.findVirtual(setClass, "getBalance", MethodType.methodType(double.class));
 
             Class<? extends Event> resetClass = Class.forName(RESET_EVENT, true, loader).asSubclass(Event.class);
-            resetAccount = lookup.findVirtual(resetClass, "getAccount", MethodType.methodType(Object.class));
+            resetAccount = lookup.findVirtual(resetClass, "getAccount", MethodType.methodType(holdingsClass));
 
             Class<? extends Event> removeClass = Class.forName(REMOVE_EVENT, true, loader).asSubclass(Event.class);
             removeName = lookup.findVirtual(removeClass, "getAccountName", MethodType.methodType(String.class));
 
             // Holdings (returned by getAccount): getUUID / getName / balance.
-            Class<?> holdingsClass = Class.forName("io.github.townyadvanced.iconomy.system.Holdings", true, loader);
             accountUuid = lookup.findVirtual(holdingsClass, "getUUID", MethodType.methodType(UUID.class));
             accountName = lookup.findVirtual(holdingsClass, "getName", MethodType.methodType(String.class));
             accountBalance = lookup.findVirtual(holdingsClass, "balance", MethodType.methodType(double.class));
