@@ -46,6 +46,23 @@ class EconomyLogicTest {
     }
 
     @Test
+    void onlyCopiesOnDifferentDaysCountTowardsALock() {
+        UUID victim = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID other = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        List<MintBook.Hold> holds = List.of(hold(victim, "2026-12-21T10:00:00Z", "open"), hold(victim, "2026-12-21T18:00:00Z", "kept"),
+                hold(victim, "2026-12-22T10:00:00Z", "released"), hold(other, "2026-12-23T10:00:00Z", "open"));
+        assertEquals(1, MintBook.holdDays(holds, victim));
+    }
+
+    private static MintBook.Hold hold(UUID player, String time, String status) {
+        MintBook.Hold hold = new MintBook.Hold();
+        hold.player = player.toString();
+        hold.time = time;
+        hold.status = status;
+        return hold;
+    }
+
+    @Test
     void ipHashIsStableAndDistinct() {
         String h1 = SoldItemsManager.hashIp("192.168.1.10");
         String h2 = SoldItemsManager.hashIp("192.168.1.11");

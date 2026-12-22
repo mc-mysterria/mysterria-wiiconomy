@@ -171,8 +171,7 @@ public class VillagerListener implements Listener {
                 mintBook.quarantine(player.getUniqueId(), player.getName(), reqType, mark, copies,
                         "wiic:villager_trade", player.getLocation());
                 player.saveData();
-                player.sendMessage(Component.text(copies
-                        + " coin(s) could not be verified and were held for staff review.", NamedTextColor.RED));
+                player.sendMessage(Component.text(MintBook.heldNotice(copies), NamedTextColor.RED));
                 return;
             }
         }

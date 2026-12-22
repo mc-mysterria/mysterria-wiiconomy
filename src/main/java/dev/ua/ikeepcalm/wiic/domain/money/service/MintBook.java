@@ -283,7 +283,7 @@ public class MintBook {
         synchronized (this) {
             hold.id = "h" + (++data.holdSeq);
             data.holds.add(hold);
-            if (player != null) data.heldPlayers.add(player.toString());
+            if (player != null && holdDays(data.holds, player) >= lockAfterDays()) data.heldPlayers.add(player.toString());
             record = mark == null ? null : data.marks.get(mark);
             if (record != null) record.held += count;
             save();
@@ -318,6 +318,26 @@ public class MintBook {
         if (alerts != null) alerts.send("COIN HOLD", text.toString());
         CoinSwitch coinSwitch = plugin.getCoinSwitch();
         if (coinSwitch != null) coinSwitch.recordHold(mark != null ? mark : "unmarked:" + hold.id, hold.value);
+    }
+
+    private int lockAfterDays() {
+        return Math.max(1, plugin.getConfig().getInt("ledger.lock-after-days", 3));
+    }
+
+    /** On how many different days a player paid in copies that staff have not cleared. */
+    public static long holdDays(List<Hold> holds, UUID player) {
+        String id = player.toString();
+        return holds.stream()
+                .filter(hold -> id.equals(hold.player) && !"released".equals(hold.status))
+                .map(hold -> hold.time.substring(0, 10))
+                .distinct()
+                .count();
+    }
+
+    /** What a player reads when some of their coins turn out to be copies. */
+    public static String heldNotice(long count) {
+        return count + " of these coins were copies, so they are worth nothing. Staff have them and can see who made them. "
+                + "Your real coins are safe. Ask people to pay you with /pay instead.";
     }
 
     // -------------------------------------------------------------------------

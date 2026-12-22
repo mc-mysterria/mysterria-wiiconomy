@@ -371,7 +371,7 @@ public class VaultGUI {
         player.saveData();
 
         if (heldCount > 0) {
-            player.sendMessage(MM.deserialize("<red>" + heldCount + " coin(s) could not be verified and were held for staff review."));
+            player.sendMessage(MM.deserialize("<red>" + MintBook.heldNotice(heldCount)));
         } else {
             player.sendMessage(MM.deserialize("<green>Coins tidied into fresh stacks."));
         }
@@ -418,8 +418,7 @@ public class VaultGUI {
             long finalHeld = heldCount;
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
                 player.saveData();
-                player.sendMessage(MM.deserialize("<red>" + finalHeld
-                        + " coin(s) could not be verified and have been held for staff review."));
+                player.sendMessage(MM.deserialize("<red>" + MintBook.heldNotice(finalHeld)));
             });
         }
         if (validCount <= 0) return;

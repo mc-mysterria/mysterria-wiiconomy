@@ -66,7 +66,7 @@ public class ShatterCommand implements CommandExecutor {
                     player.getUniqueId(), player.getName(), coinType, mark, 1, "wiic:split", player.getLocation());
             if (burn.burned() < 1) {
                 player.saveData();
-                player.sendMessage(Component.text("This coin could not be verified and has been held for staff review.", NamedTextColor.RED));
+                player.sendMessage(Component.text(MintBook.heldNotice(1), NamedTextColor.RED));
                 return true;
             }
         }
