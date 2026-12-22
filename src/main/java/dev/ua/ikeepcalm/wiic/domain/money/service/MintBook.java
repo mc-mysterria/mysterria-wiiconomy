@@ -33,7 +33,7 @@ import java.util.UUID;
  * of players whose coins are on hold until staff clear them.
  *
  * <p>A mark is one per player, per UTC day, per coin type (for example
- * {@code L-261220-7f3a}), so every coin a player withdraws in one day stacks.
+ * {@code L-261220-7f3a09c1}), so every coin a player withdraws in one day stacks.
  *
  * <p>Rules:
  * <ul>
@@ -50,7 +50,7 @@ import java.util.UUID;
  */
 public class MintBook {
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new GsonBuilder().create();
     private static final DateTimeFormatter MARK_DAY = DateTimeFormatter.ofPattern("yyMMdd");
 
     public static final class Mark {
@@ -122,7 +122,7 @@ public class MintBook {
         String hash;
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(seed.getBytes(StandardCharsets.UTF_8));
-            hash = String.format("%02x%02x", digest[0], digest[1]);
+            hash = String.format("%02x%02x%02x%02x", digest[0], digest[1], digest[2], digest[3]);
         } catch (NoSuchAlgorithmException e) {
             hash = Integer.toHexString(seed.hashCode());
         }
@@ -135,6 +135,12 @@ public class MintBook {
 
     public synchronized List<Mark> marks() {
         return new ArrayList<>(data.marks.values());
+    }
+
+    /** How many coins of this mark and type may still be paid in. */
+    public synchronized long available(String mark, String type) {
+        Mark record = mark == null ? null : data.marks.get(mark);
+        return record != null && type.equals(record.type) ? record.out() : 0;
     }
 
     /** Total coins of a type in existence (minted minus burned), across all marks. */
@@ -225,8 +231,7 @@ public class MintBook {
         long valid;
         synchronized (this) {
             record = mark == null ? null : data.marks.get(mark);
-            long available = record != null && type.equals(record.type) ? Math.max(0, record.minted - record.burned) : 0;
-            valid = Math.min(count, available);
+            valid = Math.min(count, available(mark, type));
             if (valid > 0) {
                 record.burned += valid;
                 save();
@@ -234,15 +239,19 @@ public class MintBook {
         }
         long excess = count - valid;
         if (valid > 0) writeBurn(player, name, type, valid, mark, reason, at);
-        if (excess > 0) {
-            String why;
-            if (mark == null) why = "unmarked";
-            else if (record == null) why = "unknown mark";
-            else if (!type.equals(record.type)) why = "wrong mark for this coin";
-            else why = "more coins than were minted";
-            hold(player, name, mark, type, excess, why, reason, at);
-        }
+        if (excess > 0) quarantine(player, name, type, mark, excess, reason, at);
         return new BurnResult(valid, excess);
+    }
+
+    /** Holds coins the caller has already taken from the player, without burning anything. */
+    public void quarantine(UUID player, String name, String type, String mark, long count, String source, Location at) {
+        Mark record = mark(mark);
+        String why;
+        if (mark == null) why = "unmarked";
+        else if (record == null) why = "unknown mark";
+        else if (!type.equals(record.type)) why = "wrong mark for this coin";
+        else why = "more coins than were minted";
+        hold(player, name, mark, type, count, why, source, at);
     }
 
     private void writeBurn(UUID player, String name, String type, long count, String mark, String reason, Location at) {
@@ -397,6 +406,10 @@ public class MintBook {
         if (data.marks == null) data.marks = new LinkedHashMap<>();
         if (data.holds == null) data.holds = new ArrayList<>();
         if (data.heldPlayers == null) data.heldPlayers = new LinkedHashSet<>();
+        // The whole book is written on every mint and burn, so marks with nothing left in the world are dropped.
+        String oldest = LocalDate.now(ZoneOffset.UTC).minusDays(30).toString();
+        data.marks.values().removeIf(mark -> mark.burned == mark.minted && mark.held == 0
+                && mark.day != null && mark.day.compareTo(oldest) < 0);
     }
 
     private Data read(Path path) throws IOException {

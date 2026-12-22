@@ -163,10 +163,11 @@ public class VaultGUI {
                                 Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
                                     ItemStack minted = withdraw(player, snapshot);
                                     Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
-                                        if (minted != null) {
-                                            ItemUtil.giveOrDrop(player, minted);
-                                            player.saveData();
+                                        if (minted != null && !ItemUtil.giveOrDrop(player, minted)) {
+                                            refundWithdrawal(player, minted);
+                                            return;
                                         }
+                                        if (minted != null) player.saveData();
                                         openVault(player, onClose);
                                     });
                                 });
@@ -478,6 +479,26 @@ public class VaultGUI {
             if (mark != null) CoinUtil.applyMintMark(out, mark, today);
         }
         return out;
+    }
+
+    /** The player left before the coins were handed over: the coins are burned again and the wallet gets its money back. */
+    private void refundWithdrawal(Player player, ItemStack coins) {
+        String type = CoinUtil.coinType(coins);
+        long amount = CoinUtil.coinValue(type) * coins.getAmount();
+        Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
+            MintBook mintBook = WIIC.INSTANCE.getMintBook();
+            if (mintBook != null && mintBook.enabled()) {
+                mintBook.burn(player.getUniqueId(), player.getName(), type, CoinUtil.getMintMark(coins),
+                        coins.getAmount(), "wiic:withdraw_refund", null);
+            }
+            MoneyLedger.tag("wiic:withdraw_refund", null, "self", null);
+            boolean refunded = VaultUtil.deposit(player.getUniqueId(), amount);
+            MoneyLedger.clearTag();
+            if (!refunded) {
+                WIIC.INSTANCE.getLogger().severe("OWED: " + amount + " coppets to " + player.getName()
+                        + " (" + player.getUniqueId() + "), who left during a withdrawal");
+            }
+        });
     }
 
     private void sell(Player player, ItemStack item) {

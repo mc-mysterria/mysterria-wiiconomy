@@ -156,6 +156,7 @@ public class ShopCatalog {
     private Map<Material, ShopEntry> entriesByMaterial = Map.of();
     private Map<ShopCategory, List<ShopEntry>> byCategory = Map.of();
     private Map<ShopCategory, Map<String, List<ShopEntry>>> byCategoryAndFamily = Map.of();
+    private Set<Material> shardMaterials = Set.of();
 
     public ShopCatalog(ShopConfig shopConfig) {
         this.shopConfig = shopConfig;
@@ -208,6 +209,11 @@ public class ShopCatalog {
         this.byCategory = Map.copyOf(categoryMap);
         this.byCategoryAndFamily = categoryFamilyMap.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> Map.copyOf(e.getValue())));
+
+        List<Pattern> shardExcludes = shopConfig.shardExcludePatterns();
+        this.shardMaterials = byMaterial.keySet().stream()
+                .filter(m -> shardExcludes.stream().noneMatch(p -> p.matcher(m.name()).find()))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     // -------------------------------------------------------------------------
@@ -216,6 +222,10 @@ public class ShopCatalog {
 
     public boolean isPurchasable(Material material) {
         return entriesByMaterial.containsKey(material);
+    }
+
+    public boolean isForShards(Material material) {
+        return shardMaterials.contains(material);
     }
 
     public ShopEntry get(Material material) {

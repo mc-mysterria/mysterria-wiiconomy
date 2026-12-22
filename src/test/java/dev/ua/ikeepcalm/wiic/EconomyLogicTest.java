@@ -42,7 +42,7 @@ class EconomyLogicTest {
         assertNotEquals(aLick1, MintBook.markFor(alice, "lick", d2));
         assertNotEquals(aLick1, MintBook.markFor(bob, "lick", d1));
         assertNotEquals(aLick1, MintBook.markFor(alice, "coppet", d1));
-        assertEquals(4, CoinUtil.shortMark(aLick1).length());
+        assertEquals(8, CoinUtil.shortMark(aLick1).length());
     }
 
     @Test

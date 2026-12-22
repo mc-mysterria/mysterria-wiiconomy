@@ -147,7 +147,7 @@ public class WIIC extends JavaPlugin {
         ShopConfig shopConfig = new ShopConfig(this);
         ShopCatalog catalog = new ShopCatalog(shopConfig);
         MarketIndex marketIndex = new MarketIndex(this, shopConfig);
-        ShopPricing pricing = new ShopPricing(catalog, marketIndex);
+        ShopPricing pricing = new ShopPricing(catalog, marketIndex, shopConfig);
         PurchaseService purchaseService = new PurchaseService(this, shopConfig, catalog, pricing, marketIndex);
         return new ShopServices(shopConfig, catalog, pricing, marketIndex, purchaseService);
     }

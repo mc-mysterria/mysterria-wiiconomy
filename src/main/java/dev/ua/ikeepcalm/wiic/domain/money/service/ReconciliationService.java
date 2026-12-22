@@ -144,9 +144,14 @@ public class ReconciliationService {
         CompletableFuture<Result> future = new CompletableFuture<>();
         Runnable collectMain = () -> {
             double landsTotal = readLandsTotal();
-            double coiOwed = readPluginDouble("CircleOfImagination", "owedTotal");
-            double ordersEscrow = readPluginDouble("SacredOrder", "totalActiveEscrow");
-            double factionsMailbox = readPluginDouble("MysterriaFactions", "mailboxMoneyTotal");
+            List<String> silent = new ArrayList<>();
+            double coiOwed = readPluginDouble("CircleOfImagination", "owedTotal", silent);
+            double ordersEscrow = readPluginDouble("SacredOrder", "totalActiveEscrow", silent);
+            double factionsMailbox = readPluginDouble("MysterriaFactions", "mailboxMoneyTotal", silent);
+            if (!silent.isEmpty()) {
+                plugin.getLogger().warning("Balance check: " + String.join(", ", silent)
+                        + " can't report the money it owes, so it counts as 0.");
+            }
             double marketUnclaimed = readMarketUnclaimed();
             long coinsOut = plugin.getMintBook() != null ? plugin.getMintBook().coinsOutValue() : 0L;
             List<String> mintViolations = plugin.getMintBook() != null
@@ -179,8 +184,9 @@ public class ReconciliationService {
         Snapshot prev = loadSnapshot();
         Snapshot cur = new Snapshot();
         cur.at = Instant.now().toString();
-        cur.lastSeq = ledger != null ? ledger.lastSeq() : 0L;
-        Double wallets = ledger != null ? ledger.totalWallets() : null;
+        MoneyLedger.WalletTotal read = ledger != null ? ledger.walletTotal() : new MoneyLedger.WalletTotal(0L, null);
+        cur.lastSeq = read.lastSeq();
+        Double wallets = read.wallets();
         cur.walletsTotal = wallets != null ? wallets : 0.0;
         cur.landsTotal = landsTotal;
         cur.coinsOutTotal = coinsOut;
@@ -232,6 +238,9 @@ public class ReconciliationService {
             LocalDate today = LocalDate.now(ZoneOffset.UTC);
             long expectedNextN = prev.lastSeq + 1;
             long gaps = 0;
+            double coinsExpected = 0.0;
+            double paidToLands = 0.0;
+            double paidToMarket = 0.0;
 
             for (JsonObject row : ledger.readRange(fromDay, today)) {
                 long n = MoneyLedger.longField(row, "n", -1);
@@ -242,7 +251,16 @@ public class ReconciliationService {
                 expectedNextN = n + 1;
 
                 if ("WALLET".equals(MoneyLedger.stringField(row, "kind")) && MoneyLedger.hasField(row, "delta")) {
-                    expectedDelta += MoneyLedger.doubleField(row, "delta", 0.0);
+                    double delta = MoneyLedger.doubleField(row, "delta", 0.0);
+                    expectedDelta += delta;
+                    String reason = MoneyLedger.stringField(row, "reason");
+                    String src = MoneyLedger.stringField(row, "src");
+                    if (delta < 0 && src != null && src.startsWith("Lands")) paidToLands -= delta;
+                    if (delta < 0 && reason != null && reason.startsWith("wiic:market_")) paidToMarket -= delta;
+                } else if ("MINT".equals(MoneyLedger.stringField(row, "kind"))) {
+                    coinsExpected += MoneyLedger.doubleField(row, "value", 0.0);
+                } else if ("BURN".equals(MoneyLedger.stringField(row, "kind"))) {
+                    coinsExpected -= MoneyLedger.doubleField(row, "value", 0.0);
                 }
             }
 
@@ -255,6 +273,14 @@ public class ReconciliationService {
                 issues.add(String.format("Wallet drift of %+.2f c (actual %+.2f c vs ledger %+.2f c)",
                         drift, actualDelta, expectedDelta));
             }
+            // Money kept outside the wallets: coins must match their mint and burn lines, and land banks and unclaimed
+            // market proceeds can't have grown by more than players paid in.
+            double coinsDrift = cur.coinsOutTotal - prev.coinsOutTotal - coinsExpected;
+            if (Math.abs(coinsDrift) >= DRIFT_TOLERANCE) {
+                issues.add(String.format("Coins in the world are off by %+.0f c from their mint and burn lines", coinsDrift));
+            }
+            checkPaidIn(issues, "Land banks", cur.landsTotal - prev.landsTotal, paidToLands);
+            checkPaidIn(issues, "Unclaimed market proceeds", cur.marketUnclaimedTotal - prev.marketUnclaimedTotal, paidToMarket);
         }
 
         boolean ok = issues.isEmpty();
@@ -283,6 +309,12 @@ public class ReconciliationService {
         return new Result(ok, baselineCreated, cur, prev, expectedDelta, actualDelta, drift, issues);
     }
 
+    private static void checkPaidIn(List<String> issues, String what, double grown, double paidIn) {
+        if (grown - paidIn >= DRIFT_TOLERANCE) {
+            issues.add(String.format("%s grew by %.0f c but players only paid in %.0f c", what, grown, paidIn));
+        }
+    }
+
     private double readLandsTotal() {
         if (landsHook == null) initLandsHook();
         if (landsHook == null) return 0.0;
@@ -305,7 +337,7 @@ public class ReconciliationService {
         }
     }
 
-    private double readPluginDouble(String pluginName, String methodName) {
+    private double readPluginDouble(String pluginName, String methodName, List<String> silent) {
         try {
             Plugin target = plugin.getServer().getPluginManager().getPlugin(pluginName);
             if (target == null || !target.isEnabled()) return 0.0;
@@ -313,6 +345,7 @@ public class ReconciliationService {
             Object value = m.invoke(target);
             return value instanceof Number n ? n.doubleValue() : 0.0;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
+            silent.add(pluginName);
             return 0.0;
         }
     }

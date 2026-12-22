@@ -6,6 +6,7 @@ import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
@@ -17,7 +18,10 @@ import xyz.xenondevs.invui.item.Item;
 import xyz.xenondevs.invui.window.AnvilWindow;
 import xyz.xenondevs.invui.window.Window;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Fourth-level {@code /shop} screen — choose how many of {@link ShopEntry} to buy.
@@ -30,7 +34,8 @@ import java.util.Map;
  * (supports {@code %item%}), {@code background}, {@code items.preview} (slot
  * only — always shows the real item stack), the {@code decrease-*}/{@code
  * increase-*}/{@code preset-*}/{@code type-amount} buttons, and {@code
- * items.confirm} (supports {@code %amount%}/{@code %total%}) / {@code items.cancel}.
+ * items.confirm} (supports {@code %amount%}/{@code %total%}; {@code shard-lore} is added
+ * for blocks that Energy Shards can buy, supports {@code %shards%}) / {@code items.cancel}.
  */
 public class QuantityGUI {
 
@@ -108,6 +113,15 @@ public class QuantityGUI {
                 int slot = GuiUtil.itemSlot(confirmSection);
                 if (slot >= 0 && slot < 54) {
                     ItemStack btn = GuiUtil.createConfigItem(confirmSection, player, extras);
+                    long shards = services.pricing().shardPrice(entry.material(), clamped);
+                    if (shards >= 0) {
+                        List<Component> lore = new ArrayList<>(Objects.requireNonNullElse(btn.lore(), List.of()));
+                        for (String line : confirmSection.getStringList("shard-lore")) {
+                            lore.add(MM.deserialize(line.replace("%shards%", String.valueOf(shards)))
+                                    .decoration(TextDecoration.ITALIC, false));
+                        }
+                        btn.lore(lore);
+                    }
                     final int confirmedAmount = clamped;
                     gui.setItem(slot, Item.builder().setItemProvider(btn)
                             .addClickHandler(_ -> new PurchaseConfirmGUI(services, () -> open(player, entry, confirmedAmount))

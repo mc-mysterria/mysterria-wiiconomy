@@ -7,6 +7,7 @@ import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopCatalog;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopPricing;
+import dev.ua.ikeepcalm.wiic.utils.ShardUtil;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.Bukkit;
@@ -22,11 +23,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
- * The single money-touching pipeline behind {@code /shop}. Every purchase goes through
- * {@link #purchase}, which is the only place that calls {@link VaultUtil#withdraw}
- * for a shop transaction.
+ * The single money-touching pipeline behind {@code /shop}. Every coppet purchase goes
+ * through {@link #purchase}, which is the only place that calls {@link VaultUtil#withdraw}
+ * for a shop transaction. Energy Shards are items, so {@link #purchaseWithShards} counts,
+ * takes and delivers within one main-thread call.
  *
- * <p>Structural safety property: a purchase only ever <b>adds</b> items to the player's
+ * <p>Structural safety property: a coppet purchase only ever <b>adds</b> items to the player's
  * inventory and never reads or removes anything from it. There is no inventory snapshot
  * to desync, which is the bug class that produced WIIC's historic dupes in the vault
  * deposit/withdraw/sell flow (see {@code VaultGUI}'s clone-before-mutate comments and
@@ -41,7 +43,7 @@ public class PurchaseService {
 
     public enum Result {
         SUCCESS, ALREADY_IN_PROGRESS, COOLDOWN, NOT_PURCHASABLE, INVALID_AMOUNT,
-        PRICE_CHANGED, INSUFFICIENT_FUNDS, WITHDRAW_FAILED, PLAYER_OFFLINE
+        PRICE_CHANGED, INSUFFICIENT_FUNDS, INSUFFICIENT_SHARDS, WITHDRAW_FAILED, PLAYER_OFFLINE
     }
 
     public record PurchaseOutcome(Result result, long chargedUnitPrice, long chargedTotal, int delivered, int droppedStacks) {
@@ -187,6 +189,27 @@ public class PurchaseService {
                 }
             });
         });
+    }
+
+    public PurchaseOutcome purchaseWithShards(Player player, Material material, int amount, long quotedPrice) {
+        UUID uuid = player.getUniqueId();
+        if (IN_FLIGHT.contains(uuid)) return refusal(Result.ALREADY_IN_PROGRESS);
+        if (System.currentTimeMillis() - lastPurchaseAt.getOrDefault(uuid, 0L) < shopConfig.cooldownMs()) return refusal(Result.COOLDOWN);
+        if (amount < 1 || amount > shopConfig.maxPerPurchase()) return refusal(Result.INVALID_AMOUNT);
+
+        long price = pricing.shardPrice(material, amount);
+        if (price < 0) return refusal(Result.NOT_PURCHASABLE);
+        if (price > quotedPrice) return refusal(Result.PRICE_CHANGED);
+        if (!ShardUtil.take(player, price)) return refusal(Result.INSUFFICIENT_SHARDS);
+
+        lastPurchaseAt.put(uuid, System.currentTimeMillis());
+        DeliveryResult delivery = deliver(player, material, amount);
+        TransactionLogger.logShardPurchase(player, material, amount, price, marketIndex.currentIndex());
+        return new PurchaseOutcome(Result.SUCCESS, 0, price, delivery.delivered(), delivery.droppedStacks());
+    }
+
+    private static PurchaseOutcome refusal(Result result) {
+        return new PurchaseOutcome(result, 0, 0, 0, 0);
     }
 
     private void finish(UUID uuid, Consumer<PurchaseOutcome> callback, PurchaseOutcome outcome) {

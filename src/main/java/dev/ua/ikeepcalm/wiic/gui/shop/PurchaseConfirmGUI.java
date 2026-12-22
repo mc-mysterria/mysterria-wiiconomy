@@ -6,6 +6,7 @@ import dev.ua.ikeepcalm.wiic.domain.shop.service.PurchaseService;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
+import dev.ua.ikeepcalm.wiic.utils.ShardUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -22,9 +23,10 @@ import java.util.Map;
 /**
  * Final {@code /shop} confirmation — the second of the two required confirmations
  * (the first being the "continue" button on {@link QuantityGUI}). This is the only
- * screen that actually calls {@link PurchaseService#purchase}.
+ * screen that actually calls {@link PurchaseService}: one button pays with coppets, and
+ * blocks that Energy Shards can buy get a second button that pays with shards.
  *
- * <p>The confirm button additionally ignores clicks until {@code limits.confirm-arm-ms}
+ * <p>The pay buttons additionally ignore clicks until {@code limits.confirm-arm-ms}
  * has elapsed since the screen opened, so a double-click carried over from the
  * previous screen (or a delayed/replayed packet) can't land on it. A re-entrancy
  * guard (the same {@code boolean[] acted} idiom used by {@code ActionGUI}/{@code
@@ -32,7 +34,8 @@ import java.util.Map;
  *
  * <p>Configured via {@code confirm-gui} in {@code shop.yml}: {@code title},
  * {@code background}, {@code items.preview} (slot only), {@code items.confirm}
- * (supports {@code %amount%}/{@code %item%}/{@code %total%}), {@code items.cancel}.
+ * (supports {@code %amount%}/{@code %item%}/{@code %total%}), {@code items.confirm-shards}
+ * (supports {@code %amount%}/{@code %item%}/{@code %shards%}/{@code %carried%}), {@code items.cancel}.
  */
 public class PurchaseConfirmGUI {
 
@@ -95,7 +98,29 @@ public class PurchaseConfirmGUI {
                             if (System.currentTimeMillis() < armAt) return; // ignore clicks carried over from the previous screen
                             acted[0] = true;
                             services.purchaseService().purchase(player, entry.material(), amount, unitPrice,
-                                    outcome -> handleOutcome(player, entry, amount, outcome));
+                                    outcome -> handleOutcome(player, entry, amount, outcome, false));
+                        })
+                        .build());
+            }
+
+            long shards = services.pricing().shardPrice(entry.material(), amount);
+            ConfigurationSection shardsSection = config.getConfigurationSection("items.confirm-shards");
+            if (shards >= 0 && shardsSection != null) {
+                int slot = GuiUtil.itemSlot(shardsSection);
+                if (slot < 0) slot = 31;
+                ItemStack btn = GuiUtil.createConfigItem(shardsSection, player, Map.of(
+                        "%amount%", String.valueOf(amount),
+                        "%item%", entry.displayName(),
+                        "%shards%", String.valueOf(shards),
+                        "%carried%", String.valueOf(ShardUtil.count(player))
+                ));
+                gui.setItem(slot, Item.builder().setItemProvider(btn)
+                        .addClickHandler(_ -> {
+                            if (acted[0]) return;
+                            if (System.currentTimeMillis() < armAt) return;
+                            acted[0] = true;
+                            handleOutcome(player, entry, amount,
+                                    services.purchaseService().purchaseWithShards(player, entry.material(), amount, shards), true);
                         })
                         .build());
             }
@@ -130,13 +155,17 @@ public class PurchaseConfirmGUI {
                 .open();
     }
 
-    private void handleOutcome(Player player, ShopEntry entry, int amount, PurchaseService.PurchaseOutcome outcome) {
+    private void handleOutcome(Player player, ShopEntry entry, int amount, PurchaseService.PurchaseOutcome outcome, boolean paidInShards) {
         switch (outcome.result()) {
             case SUCCESS -> {
-                String msg = services.config().message("purchase-success", "<green>Bought %amount%x %item% for %total%.")
+                String msg = (paidInShards
+                        ? services.config().message("purchase-success-shards", "<green>Bought %amount%x %item%. Energy Shards paid: %total%.")
+                        : services.config().message("purchase-success", "<green>Bought %amount%x %item% for %total%."))
                         .replace("%amount%", String.valueOf(amount))
                         .replace("%item%", entry.displayName())
-                        .replace("%total%", plain(CoinUtil.getFormattedPrice(clampToInt(outcome.chargedTotal()))));
+                        .replace("%total%", paidInShards
+                                ? String.valueOf(outcome.chargedTotal())
+                                : plain(CoinUtil.getFormattedPrice(clampToInt(outcome.chargedTotal()))));
                 player.sendMessage(MM.deserialize(msg));
                 if (outcome.droppedStacks() > 0) {
                     player.sendMessage(MM.deserialize(services.config().message("inventory-full-drop",
@@ -147,6 +176,7 @@ public class PurchaseConfirmGUI {
             case COOLDOWN -> player.sendMessage(MM.deserialize(services.config().message("cooldown", "<red>Please wait a moment before purchasing again.")));
             case PRICE_CHANGED -> player.sendMessage(MM.deserialize(services.config().message("price-changed", "<red>The price changed while you were confirming — please try again.")));
             case INSUFFICIENT_FUNDS -> player.sendMessage(MM.deserialize(services.config().message("insufficient-funds", "<red>You don't have enough money for this purchase.")));
+            case INSUFFICIENT_SHARDS -> player.sendMessage(MM.deserialize(services.config().message("insufficient-shards", "<red>You do not carry enough Energy Shards for this purchase.")));
             case PLAYER_OFFLINE -> { /* player already left — refund is logged, nothing to show them */ }
             case NOT_PURCHASABLE, INVALID_AMOUNT, WITHDRAW_FAILED ->
                     player.sendMessage(MM.deserialize(services.config().message("purchase-failed", "<red>Purchase failed — please contact an administrator.")));

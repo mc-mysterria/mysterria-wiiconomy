@@ -23,7 +23,7 @@ copy the `ledger/` folder off the server every night with the iConomy database b
 | `src` | plugin and class, found automatically (e.g. `Factions/TableRewardService`) |
 | `reason` | why, from the plugin's tag (e.g. `wiic:withdraw`, `wiic:pay`) |
 | `ref` | links paired lines (both sides of a `/pay`, a buy and its refund) |
-| `actor` | who caused it (`self`, `staff:<uuid> name`, `console`, `rcon`) |
+| `actor` | who caused it (`self`, `staff:<uuid> name` for a staff money command, `player:<uuid> name` for any other command, `console`, `rcon`) |
 | `cmd` | the command running when it happened, if any |
 | `coin` | `{type, count, mark}` for MINT/BURN/HOLD |
 | `at` | place, for coin events and villager trades |

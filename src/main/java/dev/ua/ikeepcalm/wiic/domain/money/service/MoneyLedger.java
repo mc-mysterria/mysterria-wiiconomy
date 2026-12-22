@@ -31,6 +31,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -84,6 +85,7 @@ public class MoneyLedger implements Listener {
         return thread;
     });
     private final AtomicLong nextSeq = new AtomicLong(1);
+    private final AtomicLong enqueued = new AtomicLong();
     private final Map<Class<?>, String> sourceByClass = new ConcurrentHashMap<>();
     private final StackWalker walker = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private final Map<UUID, Double> lastKnownBalance = new ConcurrentHashMap<>();
@@ -308,8 +310,7 @@ public class MoneyLedger implements Listener {
     public void onPlayerCommand(PlayerCommandPreprocessEvent event) {
         String message = event.getMessage();
         String command = message.startsWith("/") ? message.substring(1) : message;
-        String actor = "staff:" + event.getPlayer().getUniqueId() + " " + event.getPlayer().getName();
-        armCommandContext(actor, command);
+        armCommandContext(playerActor(event.getPlayer(), command), command);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -317,13 +318,40 @@ public class MoneyLedger implements Listener {
         CommandSender sender = event.getSender();
         String actor;
         if (sender instanceof Player player) {
-            actor = "staff:" + player.getUniqueId() + " " + player.getName();
+            actor = playerActor(player, event.getCommand());
         } else if (sender.getClass().getSimpleName().contains("RemoteConsole")) {
             actor = "rcon";
         } else {
             actor = "console";
         }
         armCommandContext(actor, event.getCommand());
+    }
+
+    /**
+     * Whether a wallet change came from a money command only staff can run. Players' own commands that cost or pay
+     * money (a land deposit, a travel fare) are written to the ledger like any other change, without an alert.
+     */
+    private boolean isStaffMoneyCommand(String actor, String cmd) {
+        if (cmd == null) return false;
+        if ("console".equals(actor) || "rcon".equals(actor)) return true;
+        return matchesCommand(cmd, plugin.getConfig().getStringList("ledger.alerts.staff-commands"));
+    }
+
+    private String playerActor(Player player, String command) {
+        boolean staff = matchesCommand(command, plugin.getConfig().getStringList("ledger.alerts.staff-commands"));
+        return (staff ? "staff:" : "player:") + player.getUniqueId() + " " + player.getName();
+    }
+
+    static boolean matchesCommand(String cmd, List<String> prefixes) {
+        String line = cmd.strip().toLowerCase(Locale.ROOT);
+        int space = line.indexOf(' ');
+        int namespace = line.indexOf(':');
+        if (namespace >= 0 && (space < 0 || namespace < space)) line = line.substring(namespace + 1);
+        for (String prefix : prefixes) {
+            String wanted = prefix.toLowerCase(Locale.ROOT);
+            if (line.equals(wanted) || line.startsWith(wanted + " ")) return true;
+        }
+        return false;
     }
 
     private void armCommandContext(String actor, String command) {
@@ -364,7 +392,7 @@ public class MoneyLedger implements Listener {
         String src = source;
         String reason = tag != null ? tag.reason : null;
         checkRef(tag, uuid, reason);
-        if (tag == null && cmd != null) {
+        if (tag == null && isStaffMoneyCommand(actor, cmd)) {
             alert("STAFF", "Money changed by command: " + actor + " ran /" + cmd + " -> " + display(name, uuid)
                     + " " + signed(delta) + " c (balance " + money(after) + ")");
         } else if ("MysterriaDelivery".equals(src) || (src != null && src.startsWith("MysterriaDelivery/"))) {
@@ -593,6 +621,29 @@ public class MoneyLedger implements Listener {
         return Math.max(0, nextSeq.get() - 1);
     }
 
+    /** The wallet total together with the last ledger line it includes; {@code wallets} is null when unreadable. */
+    public record WalletTotal(long lastSeq, Double wallets) {
+    }
+
+    /** Reads the total between two wallet changes, so a payment in flight doesn't look like drift. Not on the main thread. */
+    public WalletTotal walletTotal() {
+        WalletTotal read = new WalletTotal(lastSeq(), null);
+        for (int attempt = 0; attempt < 50; attempt++) {
+            long before = enqueued.get();
+            try {
+                writer.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return read;
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException e) {
+                return read;
+            }
+            read = new WalletTotal(lastSeq(), totalWallets());
+            if (enqueued.get() == before) return read;
+        }
+        return read;
+    }
+
     public String resolveName(UUID uuid) {
         return uuid == null ? null : uuidToName.get(uuid);
     }
@@ -619,6 +670,7 @@ public class MoneyLedger implements Listener {
 
     private void enqueue(LedgerLine line) {
         if (!running || writer.isShutdown()) return;
+        enqueued.incrementAndGet();
         try {
             writer.execute(() -> append(line));
         } catch (RuntimeException rejected) {

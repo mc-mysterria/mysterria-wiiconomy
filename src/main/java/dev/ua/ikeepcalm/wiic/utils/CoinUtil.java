@@ -251,7 +251,7 @@ public class CoinUtil {
         return plain.startsWith("Mint mark ");
     }
 
-    /** The last dash-separated part of a mark, e.g. {@code 7f3a} from {@code L-261220-7f3a}. */
+    /** The last dash-separated part of a mark, e.g. {@code 7f3a09c1} from {@code L-261220-7f3a09c1}. */
     public static String shortMark(String mark) {
         if (mark == null) return "?";
         int dash = mark.lastIndexOf('-');

@@ -253,6 +253,9 @@ ledger:
     discord-webhook: ""
     # In-game permission nodes that receive alerts (see wiic.ledger.alerts).
     in-game: true
+    # Commands only staff can run that change money. A wallet change caused by one of these, or by any
+    # console command, is alerted every time. Other commands are only written to the ledger.
+    staff-commands: [money, wiic, ledger, lands admin, nations admin, faction admin, coi admin]
     # Automatic coin freeze after this many forged marks within freeze-window-minutes.
     freeze-mark-count: 3
     freeze-window-minutes: 60

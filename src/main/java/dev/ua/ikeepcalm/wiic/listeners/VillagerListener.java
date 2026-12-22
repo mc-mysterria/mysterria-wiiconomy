@@ -125,15 +125,10 @@ public class VillagerListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /** Refuses a trade whose coins can't be verified. Nothing is burned here: another plugin may still cancel it. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onVillagerTrade(PlayerPurchaseEvent event) {
-        MerchantRecipe recipe = event.getTrade();
-        List<ItemStack> coinRequirements = new ArrayList<>();
-        for (ItemStack ing : recipe.getIngredients()) {
-            if (ing != null && CoinUtil.isVillagerTradeCoin(ing)) {
-                coinRequirements.add(ing);
-            }
-        }
+        List<ItemStack> coinRequirements = coinRequirements(event.getTrade());
         if (coinRequirements.isEmpty()) return;
 
         Player player = event.getPlayer();
@@ -150,7 +145,7 @@ public class VillagerListener implements Listener {
         Inventory top = player.getOpenInventory().getTopInventory();
         if (!(top instanceof MerchantInventory merchantInv)) return;
 
-        // Verify and burn the actual marked coins the player placed in slots 0 and 1.
+        // The actual marked coins the player placed in slots 0 and 1.
         for (ItemStack req : coinRequirements) {
             String reqType = CoinUtil.villagerCoinType(req);
             if (reqType == null) continue;
@@ -167,24 +162,40 @@ public class VillagerListener implements Listener {
                 player.sendMessage(Component.text("Unverified coins cannot be used for villager trades.", NamedTextColor.RED));
                 return;
             }
-            MintBook.BurnResult burn = mintBook.burn(
-                    player.getUniqueId(), player.getName(), reqType,
-                    CoinUtil.getMintMark(placed), need, "wiic:villager_trade", player.getLocation());
-            if (burn.held() > 0) {
+            String mark = CoinUtil.getMintMark(placed);
+            long copies = placed.getAmount() - mintBook.available(mark, reqType);
+            if (copies > 0 && mintBook.available(mark, reqType) < need) {
                 event.setCancelled(true);
-                int remaining = placed.getAmount() - (int) burn.held();
-                if (remaining <= 0) {
-                    merchantInv.setItem(matchedSlot, null);
-                } else {
-                    placed.setAmount(remaining);
-                    merchantInv.setItem(matchedSlot, placed);
-                }
+                int remaining = placed.getAmount() - (int) copies;
+                merchantInv.setItem(matchedSlot, remaining <= 0 ? null : placed.asQuantity(remaining));
+                mintBook.quarantine(player.getUniqueId(), player.getName(), reqType, mark, copies,
+                        "wiic:villager_trade", player.getLocation());
                 player.saveData();
-                player.sendMessage(Component.text(burn.held()
+                player.sendMessage(Component.text(copies
                         + " coin(s) could not be verified and were held for staff review.", NamedTextColor.RED));
                 return;
             }
         }
+    }
+
+    /** Burns the coins of a trade that nobody cancelled. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onVillagerTradeDone(PlayerPurchaseEvent event) {
+        MintBook mintBook = plugin.getMintBook();
+        if (mintBook == null || !mintBook.enabled()) return;
+        Player player = event.getPlayer();
+        if (!(player.getOpenInventory().getTopInventory() instanceof MerchantInventory merchantInv)) return;
+        for (ItemStack req : coinRequirements(event.getTrade())) {
+            String type = CoinUtil.villagerCoinType(req);
+            int slot = type == null ? -1 : findCoinSlot(merchantInv, type, req.getAmount());
+            if (slot < 0) continue;
+            mintBook.burn(player.getUniqueId(), player.getName(), type, CoinUtil.getMintMark(merchantInv.getItem(slot)),
+                    req.getAmount(), "wiic:villager_trade", player.getLocation());
+        }
+    }
+
+    private static List<ItemStack> coinRequirements(MerchantRecipe recipe) {
+        return recipe.getIngredients().stream().filter(CoinUtil::isVillagerTradeCoin).toList();
     }
 
     private int findCoinSlot(MerchantInventory inv, String coinType, int minAmount) {
