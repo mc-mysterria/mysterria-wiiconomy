@@ -211,8 +211,8 @@ public class MoneyLedger implements Listener {
                         MethodType.methodType(Class.forName("io.github.townyadvanced.iconomy.system.Accounts", true, loader)));
                 Class<?> accountsClass = Class.forName("io.github.townyadvanced.iconomy.system.Accounts", true, loader);
                 Class<?> accountClass = Class.forName("io.github.townyadvanced.iconomy.system.Account", true, loader);
-                accountsGet = MethodHandles.filterReturnValue(getAccounts, lookup.findVirtual(accountsClass, "get",
-                        MethodType.methodType(accountClass, UUID.class, String.class)));
+                accountsGet = MethodHandles.collectArguments(lookup.findVirtual(accountsClass, "get",
+                        MethodType.methodType(accountClass, UUID.class, String.class)), 0, getAccounts);
                 accountsValues = MethodHandles.filterReturnValue(getAccounts, lookup.findVirtual(accountsClass, "values",
                         MethodType.methodType(List.class)));
                 accountsMap = MethodHandles.filterReturnValue(getAccounts, lookup.findVirtual(accountsClass, "getUUIDNameMap",

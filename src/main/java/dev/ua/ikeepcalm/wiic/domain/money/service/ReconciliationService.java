@@ -32,7 +32,7 @@ import java.util.concurrent.CompletableFuture;
  * Daily economy reconciliation: verifies that the change in total wallets matches
  * the sum of recorded WALLET ledger deltas, checks ledger sequence continuity and
  * prior-day file integrity, checks mint-book invariants, and captures the full
- * supply breakdown (wallets, Lands banks, coins out, CoI owed, Orders escrow,
+ * supply breakdown (wallets, Lands banks, coins out, CoI owed,
  * unclaimed market proceeds, and Factions mailbox).
  */
 public class ReconciliationService {
@@ -47,7 +47,6 @@ public class ReconciliationService {
         public double landsTotal;
         public double coinsOutTotal;
         public double coiOwedTotal;
-        public double ordersEscrowTotal;
         public double marketUnclaimedTotal;
         public double factionsMailboxTotal;
         public String checkedDay;
@@ -56,7 +55,7 @@ public class ReconciliationService {
 
         public double wholeSupply() {
             return walletsTotal + landsTotal + coinsOutTotal + coiOwedTotal
-                    + ordersEscrowTotal + marketUnclaimedTotal + factionsMailboxTotal;
+                    + marketUnclaimedTotal + factionsMailboxTotal;
         }
     }
 
@@ -75,8 +74,8 @@ public class ReconciliationService {
             lines.add("Reconciliation (" + (ok ? "OK" : "FAILED") + "):");
             lines.add(String.format("  Wallets: %.0f c | Lands banks: %.0f c | Coins out: %.0f c",
                     current.walletsTotal, current.landsTotal, current.coinsOutTotal));
-            lines.add(String.format("  CoI owed: %.0f c | Orders escrow: %.0f c | Market unclaimed: %.0f c | Factions mailbox: %.0f c",
-                    current.coiOwedTotal, current.ordersEscrowTotal, current.marketUnclaimedTotal, current.factionsMailboxTotal));
+            lines.add(String.format("  CoI owed: %.0f c | Market unclaimed: %.0f c | Factions mailbox: %.0f c",
+                    current.coiOwedTotal, current.marketUnclaimedTotal, current.factionsMailboxTotal));
             lines.add(String.format("  Whole supply: %.0f c (seq #%d)", current.wholeSupply(), current.lastSeq));
             if (baselineCreated) {
                 lines.add("  First snapshot recorded as baseline.");
@@ -146,7 +145,6 @@ public class ReconciliationService {
             double landsTotal = readLandsTotal();
             List<String> silent = new ArrayList<>();
             double coiOwed = readPluginDouble("CircleOfImagination", "owedTotal", silent);
-            double ordersEscrow = readPluginDouble("SacredOrder", "totalActiveEscrow", silent);
             double factionsMailbox = readPluginDouble("MysterriaFactions", "mailboxMoneyTotal", silent);
             if (!silent.isEmpty()) {
                 plugin.getLogger().warning("Balance check: " + String.join(", ", silent)
@@ -160,7 +158,7 @@ public class ReconciliationService {
 
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 try {
-                    Result result = finishReconcile(landsTotal, coinsOut, coiOwed, ordersEscrow,
+                    Result result = finishReconcile(landsTotal, coinsOut, coiOwed,
                             marketUnclaimed, factionsMailbox, mintViolations, alertOnFailure);
                     future.complete(result);
                 } catch (Throwable t) {
@@ -177,7 +175,7 @@ public class ReconciliationService {
         return future;
     }
 
-    private Result finishReconcile(double landsTotal, long coinsOut, double coiOwed, double ordersEscrow,
+    private Result finishReconcile(double landsTotal, long coinsOut, double coiOwed,
                                    double marketUnclaimed, double factionsMailbox,
                                    List<String> mintViolations, boolean alertOnFailure) {
         MoneyLedger ledger = plugin.getLedger();
@@ -191,7 +189,6 @@ public class ReconciliationService {
         cur.landsTotal = landsTotal;
         cur.coinsOutTotal = coinsOut;
         cur.coiOwedTotal = coiOwed;
-        cur.ordersEscrowTotal = ordersEscrow;
         cur.marketUnclaimedTotal = marketUnclaimed;
         cur.factionsMailboxTotal = factionsMailbox;
 
@@ -294,7 +291,6 @@ public class ReconciliationService {
                     .field("lands", cur.landsTotal)
                     .field("coins_out", cur.coinsOutTotal)
                     .field("coi_owed", cur.coiOwedTotal)
-                    .field("orders_escrow", cur.ordersEscrowTotal)
                     .field("market_unclaimed", cur.marketUnclaimedTotal)
                     .field("factions_mailbox", cur.factionsMailboxTotal)
                     .field("supply", cur.wholeSupply())
