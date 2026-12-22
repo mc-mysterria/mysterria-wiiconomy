@@ -250,20 +250,18 @@ public class LedgerCommand implements CommandExecutor, TabCompleter {
             return;
         }
         String actor = actorOf(sender);
-        if (!mintBook.markReleased(hold.id, actor)) {
-            sender.sendMessage(Component.text("Could not release hold " + hold.id, NamedTextColor.RED));
-            return;
-        }
         UUID playerUuid = hold.player != null ? UUID.fromString(hold.player) : null;
         if (playerUuid != null && hold.value > 0) {
             MoneyLedger.tag("wiic:hold_release", "hold:" + hold.id, actor, "ledger release " + hold.id);
             boolean ok = VaultUtil.deposit(playerUuid, hold.value);
             MoneyLedger.clearTag();
             if (!ok) {
-                sender.sendMessage(Component.text("Hold marked released, but wallet credit failed for " + hold.playerName, NamedTextColor.RED));
+                sender.sendMessage(Component.text("Wallet credit failed for " + hold.playerName + ", so hold " + hold.id
+                        + " stays open. Check their balance before trying again.", NamedTextColor.RED));
                 return;
             }
         }
+        mintBook.markReleased(hold.id, actor);
         if (playerUuid != null && !mintBook.hasOpenHoldFor(playerUuid)) {
             mintBook.clearPlayerHold(playerUuid);
         }

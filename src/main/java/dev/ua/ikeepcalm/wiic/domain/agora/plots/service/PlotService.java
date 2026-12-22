@@ -554,6 +554,8 @@ public class PlotService {
                 PlotSnapshot.restore(plugin, world, region, snapshot, () -> {
                     evicting.remove(plotId);
                     plugin.getLogger().info("Plot " + plotId + " restored to its snapshot");
+                    // The goods are in the stash now. A crash before the next autosave would bring the full chests back.
+                    world.save();
                     callback.accept(true);
                 });
             } catch (Exception e) {

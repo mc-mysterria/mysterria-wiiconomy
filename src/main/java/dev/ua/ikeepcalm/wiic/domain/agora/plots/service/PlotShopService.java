@@ -437,6 +437,11 @@ public class PlotShopService {
                 // Re-read the container on the main thread: the async hop is exactly where
                 // the owner can have emptied it, and taking a partial handful would be the
                 // one outcome worse than refusing the sale.
+                if (!buyer.isOnline()) {
+                    refund(buyer, buyerId, price, "buyer left before the counter could hand it over");
+                    finish(buyerId, shop.id(), callback, Purchase.of(BuyResult.CLOSED));
+                    return;
+                }
                 Inventory live = containerOf(shop);
                 if (live == null || !takeStock(live, template, wanted)) {
                     refund(buyer, buyerId, price, "stock gone before the counter could hand it over");

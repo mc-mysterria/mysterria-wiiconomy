@@ -123,8 +123,9 @@ public class MarketIndex {
         save();
     }
 
+    /** Wallets and coins: money taken out as coins is still money, so withdrawing must not make the shop cheaper. */
     private double sampleFullSupply() {
-        double total = 0;
+        double total = plugin.getMintBook() != null ? plugin.getMintBook().coinsOutValue() : 0;
         for (UUID uuid : WIIC.getEcon().getUUIDNameMap().keySet()) {
             BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", uuid);
             if (balance != null) total += balance.doubleValue();

@@ -6,9 +6,8 @@ import dev.ua.ikeepcalm.wiic.domain.agora.db.MarketDatabase;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.TransactionDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.LedgerEntry;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.journal.MarketJournal;
-import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptBook;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
-import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -76,6 +75,10 @@ public class LedgerService {
                 });
     }
 
+    public static String receipt(String batchId) {
+        return "market_claim:" + batchId;
+    }
+
     /**
      * Claims all unclaimed proceeds. Callback receives (success, amount deposited).
      */
@@ -105,10 +108,18 @@ public class LedgerService {
             }
 
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                MoneyLedger.tag("wiic:market_claim", "claim:" + batchId, "self", null);
-                boolean deposited = VaultUtil.deposit(uuid, sum);
-                MoneyLedger.clearTag();
-                if (!deposited) {
+                ReceiptBook.Outcome outcome = plugin.getReceipts().payOnce(uuid, sum, receipt(batchId), "wiic:market_claim");
+                if (outcome == ReceiptBook.Outcome.UNPROVEN) {
+                    // The rows stay CLAIMING: handing them back could pay this batch a second time.
+                    TransactionLogger.logNote(owner, "MARKET LEDGER claim of " + sum + " coppets is held for staff");
+                    journal.remove(batchId);
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        IN_FLIGHT.remove(uuid);
+                        callback.accept(false, 0L);
+                    });
+                    return;
+                }
+                if (outcome == ReceiptBook.Outcome.FAILED) {
                     TransactionLogger.logNote(owner, "MARKET LEDGER claim deposit of " + sum + " coppets FAILED");
                     journal.remove(batchId);
                     revert(uuid, () -> {

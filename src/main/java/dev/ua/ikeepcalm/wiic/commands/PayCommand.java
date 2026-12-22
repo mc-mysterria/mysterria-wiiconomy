@@ -205,21 +205,18 @@ public class PayCommand implements CommandExecutor, TabCompleter {
         Player online = Bukkit.getPlayerExact(input);
         if (online != null) return new ResolvedTarget(online.getUniqueId(), online.getName());
 
-        MoneyLedger ledger = plugin.getLedger();
-        if (ledger != null) {
-            UUID known = ledger.resolveUuid(input);
-            if (known != null) {
-                String name = ledger.resolveName(known);
-                return new ResolvedTarget(known, name != null ? name : input);
-            }
-        }
-
+        // The server knows who has a name now, the ledger also remembers who had it before.
         OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(input);
         if (cached != null && (cached.hasPlayedBefore() || cached.isOnline())) {
             String name = cached.getName() != null ? cached.getName() : input;
             return new ResolvedTarget(cached.getUniqueId(), name);
         }
-        return null;
+
+        MoneyLedger ledger = plugin.getLedger();
+        UUID known = ledger == null ? null : ledger.resolveUuid(input);
+        if (known == null) return null;
+        String name = ledger.resolveName(known);
+        return new ResolvedTarget(known, name != null ? name : input);
     }
 
     private void recordIfSameIp(Player payer, Player receiver, long amount, String ref) {

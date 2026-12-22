@@ -1,5 +1,6 @@
 package dev.ua.ikeepcalm.wiic.listeners;
 
+import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.wallet.models.WalletData;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
@@ -19,7 +20,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.CrafterCraftEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -32,8 +32,6 @@ import xyz.xenondevs.invui.window.WindowManager;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 
@@ -41,7 +39,6 @@ public class WalletListener implements Listener {
 
     private final PriceAppraiser priceAppraiser;
     private final SoldItemsManager soldItemsManager;
-    private final Map<Player, ItemStack> offhandItems = new HashMap<>();
 
     public WalletListener() {
         this.priceAppraiser = new PriceAppraiser();
@@ -67,10 +64,6 @@ public class WalletListener implements Listener {
     public void startOpeningVault(Player p) {
         if (WalletGUI.playersWithOpenWallets.contains(p)) return;
         WalletGUI.playersWithOpenWallets.add(p);
-        if (p.getInventory().getItemInOffHand().getType() != Material.AIR) {
-            offhandItems.put(p, p.getInventory().getItemInOffHand());
-            p.getInventory().setItemInOffHand(null);
-        }
         Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> openVaultInventory(p));
     }
 
@@ -175,8 +168,12 @@ public class WalletListener implements Listener {
      * an exact-item match, so a coin made before a name or model change (or by another plugin) no longer
      * matched and fell through to the vanilla gold-nugget recipe, which is blocked for coins: nothing
      * could be split until the coin went through the wallet. This matches by coin type instead.
+     *
+     * <p>With mint marks on, a grid cannot mark what it makes, so coins only split in the wallet or with /shatter.
      */
     private ItemStack coinSplitResult(ItemStack[] matrix) {
+        MintBook mintBook = WIIC.INSTANCE.getMintBook();
+        if (mintBook != null && mintBook.enabled()) return null;
         ItemStack coin = null;
         for (ItemStack item : matrix) {
             if (item == null || item.getType().isAir()) continue;
@@ -232,19 +229,9 @@ public class WalletListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
-    public void onDeath(PlayerDeathEvent event) {
-        if (!event.getKeepInventory()) {
-            if (offhandItems.containsKey(event.getPlayer())) {
-                event.getDrops().add(offhandItems.remove(event.getPlayer()));
-            }
-        } else returnOffhandItem(event.getPlayer());
-    }
-
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         WalletGUI.playersWithOpenWallets.remove(event.getPlayer());
-        returnOffhandItem(event.getPlayer());
     }
 
     // Function to open the vault inventory
@@ -256,24 +243,10 @@ public class WalletListener implements Listener {
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> new WalletGUI(
                     priceAppraiser,
                     soldItemsManager
-            ).open(player, data, () -> {
-                returnOffhandItem(player);
-                WalletGUI.playersWithOpenWallets.remove(player);
-            }));
+            ).open(player, data, () -> WalletGUI.playersWithOpenWallets.remove(player)));
         } else {
             player.sendMessage("Not initialized!");
-            returnOffhandItem(player);
             WalletGUI.playersWithOpenWallets.remove(player);
-        }
-    }
-
-    private void returnOffhandItem(Player player) {
-        if (offhandItems.containsKey(player)) {
-            if (player.getInventory().getItemInOffHand().getType().equals(Material.AIR)) {
-                player.getInventory().setItemInOffHand(offhandItems.remove(player));
-            } else {
-                ItemUtil.giveOrDrop(player, offhandItems.remove(player));
-            }
         }
     }
 

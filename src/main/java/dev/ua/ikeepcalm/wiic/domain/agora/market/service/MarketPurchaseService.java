@@ -228,12 +228,20 @@ public class MarketPurchaseService {
             // disk so startup recovery can finish the sale if this was a crash; for a
             // plain SQL failure we refund immediately and release the reservation.
             plugin.getLogger().severe("Market sale commit failed for listing " + listing.id() + ": " + error);
-            refund(buyer, uuid, price, "sale commit failed");
-            releaseThen(listing, uuid, () -> {
-                journal.remove(attemptId);
-                finish(uuid, callback, Outcome.of(Result.ERROR));
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                boolean refunded = plugin.getReceipts().pay(uuid, price, refundReceipt(attemptId), "wiic:market_buy_refund");
+                TransactionLogger.logNote(buyer, "MARKET BUY refund of " + price + " coppets (sale commit failed) "
+                        + (refunded ? "OK" : "FAILED"));
+                releaseThen(listing, uuid, () -> {
+                    if (refunded) journal.remove(attemptId);
+                    finish(uuid, callback, Outcome.of(Result.ERROR));
+                });
             });
         });
+    }
+
+    public static String refundReceipt(String attemptId) {
+        return "market_refund:" + attemptId;
     }
 
     private void refund(Player buyer, UUID uuid, long amount, String reason) {

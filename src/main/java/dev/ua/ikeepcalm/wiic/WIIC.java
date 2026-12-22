@@ -1,5 +1,6 @@
 package dev.ua.ikeepcalm.wiic;
 
+import dev.ua.ikeepcalm.wiic.api.WalletReceipts;
 import dev.ua.ikeepcalm.wiic.commands.*;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
@@ -8,6 +9,8 @@ import dev.ua.ikeepcalm.wiic.domain.money.service.CoinCensus;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptBook;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptService;
 import dev.ua.ikeepcalm.wiic.domain.money.service.ReconciliationService;
 import dev.ua.ikeepcalm.wiic.domain.money.service.WeeklyReportService;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketModule;
@@ -26,9 +29,11 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Objects;
 
 @Getter
@@ -62,6 +67,9 @@ public class WIIC extends JavaPlugin {
 
     @Getter
     private MintBook mintBook;
+
+    @Getter
+    private ReceiptService receipts;
 
     @Getter
     private CoinCensus coinCensus;
@@ -114,6 +122,15 @@ public class WIIC extends JavaPlugin {
         } else {
             ledger = null;
         }
+
+        try {
+            receipts = new ReceiptService(this, new ReceiptBook(getDataFolder().toPath().resolve("receipts.log")));
+        } catch (IOException e) {
+            getLogger().severe("Disabled because receipts.log cannot be read, payouts could be paid twice: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        getServer().getServicesManager().register(WalletReceipts.class, receipts, this, ServicePriority.Normal);
 
         coinCensus = new CoinCensus(this);
         coinCensus.start();
