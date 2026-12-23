@@ -34,6 +34,9 @@ commands:
     usage: /wiicmarket <npc|entrance|plot|bounds|open|reload>
     permission: wiic.market.admin
 permissions:
+  wiic.shatter:
+    description: Split a coin in the hand with /shatter, the only way besides the wallet
+    default: true
   wiic.pay:
     description: Send coppets to another player with /pay
     default: true
