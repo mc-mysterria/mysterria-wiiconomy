@@ -74,6 +74,11 @@ public class CourierService {
         });
     }
 
+    /** The courier {@code player} uses now; the one frozen at deposit time only stands in when postmans is gone. */
+    public String courierType(Player player, CourierContract contract) {
+        return hook.resolveCourierType(player).orElse(contract.courierType());
+    }
+
     public int deliverySeconds(String courierType) {
         return hook.deliverySeconds(courierType);
     }
@@ -249,10 +254,10 @@ public class CourierService {
             }
 
             // Re-resolve the tier from the buyer standing here rather than trusting the one
-            // frozen at deposit time: postmans keys tiers to permissions, so somebody who
-            // bought a premium horn since depositing would otherwise stay on the old speed
+            // frozen at deposit time: postmans keys tiers to the player, so somebody who
+            // bought a courier since depositing would otherwise stay on the old speed
             // until they withdrew and re-deposited.
-            String tier = hook.resolveCourierType(buyer).orElse(contract.courierType());
+            String tier = courierType(buyer, contract);
             boolean dispatched = hook.dispatch(sellerUuid, sellerName, uuid, buyer.getName(), item, tier);
             if (!dispatched) {
                 revertClaim(stashId);

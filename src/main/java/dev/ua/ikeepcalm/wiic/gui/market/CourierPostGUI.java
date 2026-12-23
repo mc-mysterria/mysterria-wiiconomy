@@ -19,8 +19,10 @@ import xyz.xenondevs.invui.item.Item;
 import xyz.xenondevs.invui.window.Window;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * The Courier Post: leave a summoning horn here and every market purchase is flown to
@@ -95,6 +97,13 @@ public class CourierPostGUI {
                 .open();
     }
 
+    /** {@code backlund-pillar-box} as "Backlund Pillar Box". */
+    private static String nameOf(String courierType) {
+        return Arrays.stream(courierType.split("-"))
+                .map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
+                .collect(Collectors.joining(" "));
+    }
+
     /** Active contract: show the escrowed horn with its tier/speed, plus a withdraw button. */
     private void renderContract(Gui gui, @Nullable ConfigurationSection config, Player player,
                                 CourierService courier, CourierContract contract, boolean[] acted) {
@@ -105,9 +114,10 @@ public class CourierPostGUI {
             horn = new ItemStack(Material.GOAT_HORN);
         }
 
+        String courierType = courier.courierType(player, contract);
         Map<String, String> extras = Map.of(
-                "%tier%", contract.courierType(),
-                "%seconds%", String.valueOf(courier.deliverySeconds(contract.courierType())),
+                "%tier%", nameOf(courierType),
+                "%seconds%", String.valueOf(courier.deliverySeconds(courierType)),
                 "%fee%", MarketBrowseGUI.plain(CoinUtil.getFormattedPrice(
                         MarketBrowseGUI.clampToInt(services.config().courierFee()))));
 
