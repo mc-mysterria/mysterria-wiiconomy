@@ -39,14 +39,14 @@ import java.util.UUID;
  *   <li>{@code items.*}                — Static items (e.g. {@code balance}) with standard
  *       item config keys; {@code name}/{@code lore} support {@code %balance%}</li>
  *   <li>{@code wallet-coins-start}     — {@code [x, y]} start slot for wallet coins (fills right)</li>
- *   <li>{@code inventory-items-start}  — {@code [x, y]} start slot for player items (fills right)</li>
+ *   <li>{@code inventory-items-start}  — {@code [x, y]} start slot for player items (7 a row, fills down)</li>
  * </ul>
  *
  * <p>Layout with defaults ({@code wallet-coins-start: [3,0]}, {@code inventory-items-start: [1,1]}):
  * <pre>
  *   Row 0:  # [balance] # [VerlDor] [Lick] [Coppet] # # #
  *   Row 1:  # [item₁] … [item₇] #
- *   Row 2:  # # # # # # # # #
+ *   Row 2:  # [item₈] … [item₁₄] #
  * </pre>
  */
 public class VaultGUI {
@@ -202,10 +202,10 @@ public class VaultGUI {
         // -- Player inventory items (deposit coins / sell items) --
         int invStart = GuiUtil.slotIndex(config, "inventory-items-start");
         if (invStart < 0) invStart = 10; // default: col 1, row 1
-        for (int i = 0; i < inventoryItems.size() && i < 7; i++) {
+        for (int i = 0; i < inventoryItems.size(); i++) {
             final ItemStack invItem = inventoryItems.get(i);
             final boolean isCoin = CoinUtil.isCoin(invItem);
-            final int slotIdx = invStart + i;
+            final int slotIdx = invStart + i / 7 * 9 + i % 7;
             if (slotIdx >= 27) break;
             gui.setItem(slotIdx, Item.builder()
                     .setItemProvider(invItem)
