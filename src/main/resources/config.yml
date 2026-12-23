@@ -65,7 +65,7 @@ wallet-gui:
 # Vault GUI — balance overview and coin/item interactions
 # Slots use [col, row] notation (0-based). The GUI is 3 rows × 9 cols.
 #   wallet-coins-start:    start slot for wallet coins (VerlDor → Lick → Coppet), fills right
-#   inventory-items-start: start slot for actionable player inventory items, fills right
+#   inventory-items-start: start slot for actionable player inventory items, 7 a row, fills down
 vault-gui:
   title: "ʏᴏᴜʀ ᴠᴀᴜʟᴛ"
   background: NONE
