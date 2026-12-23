@@ -2,7 +2,6 @@ package dev.ua.ikeepcalm.wiic.listeners;
 
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.WIIC;
-import dev.ua.ikeepcalm.wiic.domain.wallet.models.WalletData;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
 import dev.ua.ikeepcalm.wiic.gui.WalletGUI;
@@ -238,12 +237,11 @@ public class WalletListener implements Listener {
     private void openVaultInventory(Player player) {
         if (WIIC.getEcon() != null) {
             BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId());
-            WalletData data = new WalletData(balance.intValue());
             player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1, 1);
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> new WalletGUI(
                     priceAppraiser,
                     soldItemsManager
-            ).open(player, data, () -> WalletGUI.playersWithOpenWallets.remove(player)));
+            ).open(player, balance, () -> WalletGUI.playersWithOpenWallets.remove(player)));
         } else {
             player.sendMessage("Not initialized!");
             WalletGUI.playersWithOpenWallets.remove(player);

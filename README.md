@@ -52,6 +52,8 @@
 
 `dev.ua.ikeepcalm.wiic.api.event.MarketTradeEvent` fires on the main thread after a paid market trade completes, both for player listings and the curio dealer. Getters: `getBuyerUuid()`, `getSellerUuid()` (null when WIIC was the seller), `getMaterial()`, `getItemBytes()`, `getAmount()`, `getTotalPrice()` and `getCurrency()` (always `coppets`). It is read-only and cannot be cancelled; failed, refunded or reserved purchases do not fire it. Other plugins can listen by name without a compile dependency.
 
+`dev.ua.ikeepcalm.wiic.api.WalletReceipts` is a Bukkit service that pays money once per player and receipt, also after a crash. `pay(...)` waits for the disk and the economy, so call it only off the main thread; `payAsync(...)` does the same work on a WIIC thread and returns a `CompletableFuture<Boolean>`.
+
 ### 🔧 **Installation**
 
 1. Download the latest release

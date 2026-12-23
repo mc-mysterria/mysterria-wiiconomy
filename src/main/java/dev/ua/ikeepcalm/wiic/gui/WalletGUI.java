@@ -1,7 +1,6 @@
 package dev.ua.ikeepcalm.wiic.gui;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
-import dev.ua.ikeepcalm.wiic.domain.wallet.models.WalletData;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
@@ -55,7 +54,7 @@ public class WalletGUI {
         this.soldItemsManager = soldItemsManager;
     }
 
-    public void open(Player player, WalletData data, Runnable onClose) {
+    public void open(Player player, BigDecimal balance, Runnable onClose) {
         ConfigurationSection config = WIIC.INSTANCE.getConfig().getConfigurationSection("wallet-gui");
         if (config == null) {
             player.sendMessage(Component.text("wallet-gui section missing in config.yml")
@@ -75,6 +74,7 @@ public class WalletGUI {
                 .addIngredient('#', GuiUtil.emptyPane(bg))
                 .build();
 
+        Map<String, String> extras = Map.of("%balance%", GuiUtil.formatBalance(balance.doubleValue()));
         ConfigurationSection items = config.getConfigurationSection("items");
         if (items != null) {
             for (String key : items.getKeys(false)) {
@@ -84,7 +84,7 @@ public class WalletGUI {
                 int slot = GuiUtil.itemSlot(section);
                 if (slot < 0) continue;
 
-                ItemStack item = GuiUtil.createConfigItem(section, player);
+                ItemStack item = GuiUtil.createConfigItem(section, player, extras);
 
                 switch (key) {
                     case "balance" ->
@@ -113,7 +113,7 @@ public class WalletGUI {
 
         // Resolve title: prefer the player's saved theme; fall back to wallet-gui.title
         String titleStr = resolveTitle(player, config);
-        Component title = MM.deserialize(GuiUtil.replacePlaceholders(player, titleStr, Map.of()));
+        Component title = MM.deserialize(GuiUtil.replacePlaceholders(player, titleStr, extras));
 
         Window.builder()
                 .setViewer(player)
@@ -134,8 +134,7 @@ public class WalletGUI {
         Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
             if (WIIC.getEcon() == null) return;
             BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId());
-            WalletData data = new WalletData(balance.intValue());
-            Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> open(player, data, onClose));
+            Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> open(player, balance, onClose));
         });
     }
 

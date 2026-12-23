@@ -6,7 +6,9 @@ import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.RejectedExecutionException;
 
 public class ReceiptService implements WalletReceipts {
 
@@ -22,6 +24,15 @@ public class ReceiptService implements WalletReceipts {
     @Override
     public boolean pay(UUID player, long coppets, String receipt, String reason) {
         return payOnce(player, coppets, receipt, reason) == ReceiptBook.Outcome.PAID;
+    }
+
+    @Override
+    public CompletableFuture<Boolean> payAsync(UUID player, long coppets, String receipt, String reason) {
+        try {
+            return CompletableFuture.supplyAsync(() -> pay(player, coppets, receipt, reason), plugin.getMoneyLane());
+        } catch (RejectedExecutionException stopped) {
+            return CompletableFuture.completedFuture(false);
+        }
     }
 
     public ReceiptBook.Outcome payOnce(UUID player, long coppets, String receipt, String reason) {

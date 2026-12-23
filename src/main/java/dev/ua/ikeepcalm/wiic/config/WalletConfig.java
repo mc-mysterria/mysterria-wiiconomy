@@ -1,12 +1,14 @@
 package dev.ua.ikeepcalm.wiic.config;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
+import dev.ua.ikeepcalm.wiic.utils.LatestWrite;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -14,6 +16,8 @@ import java.util.UUID;
  * in the plugin data folder. Call {@link #init()} once during plugin enable.
  */
 public class WalletConfig {
+
+    private static final LatestWrite WRITER = new LatestWrite();
 
     private static File file;
     private static YamlConfiguration config;
@@ -66,14 +70,21 @@ public class WalletConfig {
     }
 
     /**
-     * Saves the player's chosen theme and writes the file to disk immediately.
+     * Saves the player's chosen theme; the file is written off the main thread.
      */
     public static void setTheme(UUID playerId, String themeId) {
         config.set(playerId.toString(), themeId);
-        try {
-            config.save(file);
-        } catch (IOException e) {
-            WIIC.INSTANCE.getLogger().warning("Failed to save player preferences: " + e.getMessage());
-        }
+        Map<String, Object> themes = config.getValues(false);
+        WRITER.submit(() -> {
+            YamlConfiguration yaml = new YamlConfiguration();
+            themes.forEach(yaml::set);
+            try {
+                yaml.save(file);
+                return true;
+            } catch (IOException e) {
+                WIIC.INSTANCE.getLogger().warning("Failed to save player preferences: " + e.getMessage());
+                return false;
+            }
+        });
     }
 }

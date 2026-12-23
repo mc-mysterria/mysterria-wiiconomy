@@ -6,6 +6,7 @@ import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.money.service.AlertService;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinCensus;
+import dev.ua.ikeepcalm.wiic.domain.money.service.CoinDesk;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
@@ -22,6 +23,8 @@ import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.domain.wallet.models.WalletRecipe;
 import dev.ua.ikeepcalm.wiic.listeners.VillagerListener;
 import dev.ua.ikeepcalm.wiic.listeners.WalletListener;
+import dev.ua.ikeepcalm.wiic.utils.LatestWrite;
+import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import lombok.Getter;
 import lombok.Setter;
 import net.milkbowl.vault2.economy.Economy;
@@ -35,6 +38,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.File;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 @Getter
 @Setter
@@ -79,6 +85,13 @@ public class WIIC extends JavaPlugin {
 
     @Getter
     private WeeklyReportService weeklyReport;
+
+    @Getter
+    private final CoinDesk coinDesk = new CoinDesk(this);
+
+    /** Payments that must happen one after another, off the main thread: /pay, hold releases and receipt payouts. */
+    @Getter
+    private final ExecutorService moneyLane = Executors.newSingleThreadExecutor(task -> new Thread(task, "WIIC-Money"));
 
     public static String getNamespace() {
         return pluginNamespace;
@@ -186,12 +199,21 @@ public class WIIC extends JavaPlugin {
         if (weeklyReport != null) weeklyReport.stop();
         if (reconciliation != null) reconciliation.stop();
         if (coinCensus != null) coinCensus.stop();
+        coinDesk.stop();
+        moneyLane.shutdown();
+        try {
+            if (!moneyLane.awaitTermination(10, TimeUnit.SECONDS)) getLogger().severe("Some payments were still running at the stop");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         if (marketModule != null) marketModule.shutdown();
         if (ledger != null) ledger.stop();
         if (shopServices != null) shopServices.marketIndex().stop();
         // Static, so it survives a plugin reload. A purchase whose callback was dropped
         // during shutdown would otherwise leave that player permanently unable to buy.
         PurchaseService.releaseAll();
+        TransactionLogger.stop();
+        LatestWrite.finishAll();
         getLogger().info("WIIC plugin disabled...");
     }
 

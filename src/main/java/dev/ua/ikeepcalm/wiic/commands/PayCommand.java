@@ -98,14 +98,23 @@ public class PayCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        ResolvedTarget target = resolveTarget(args[0]);
-        if (target == null) {
-            payer.sendMessage(Component.text("Player not found: " + args[0], NamedTextColor.RED));
-            return true;
-        }
+        Player online = Bukkit.getPlayerExact(args[0]);
+        ResolvedTarget present = online == null ? null : new ResolvedTarget(online.getUniqueId(), online.getName());
+        OfflinePlayer cached = present == null ? Bukkit.getOfflinePlayerIfCached(args[0]) : null;
+        plugin.getMoneyLane().execute(() -> {
+            ResolvedTarget target = present != null ? present : resolveOffline(args[0], cached);
+            Component reply = target == null
+                    ? Component.text("Player not found: " + args[0], NamedTextColor.RED)
+                    : pay(payer, target, amount);
+            Bukkit.getScheduler().runTask(plugin, () -> payer.sendMessage(reply));
+        });
+        return true;
+    }
+
+    /** Runs on the money lane, so one payment is over before the next one reads a balance. */
+    private Component pay(Player payer, ResolvedTarget target, long amount) {
         if (target.uuid().equals(payer.getUniqueId())) {
-            payer.sendMessage(Component.text("You cannot pay yourself.", NamedTextColor.RED));
-            return true;
+            return Component.text("You cannot pay yourself.", NamedTextColor.RED);
         }
 
         double feePercent = plugin.getConfig().getDouble("pay.fee-percent", 2.0);
@@ -115,15 +124,13 @@ public class PayCommand implements CommandExecutor, TabCompleter {
         try {
             total = Math.addExact(amount, fee);
         } catch (ArithmeticException overflow) {
-            payer.sendMessage(Component.text("That amount is too large.", NamedTextColor.RED));
-            return true;
+            return Component.text("That amount is too large.", NamedTextColor.RED);
         }
 
         BigDecimal balance = VaultUtil.balance(payer.getUniqueId());
         if (balance == null || balance.compareTo(BigDecimal.valueOf(total)) < 0) {
-            payer.sendMessage(Component.text("Not enough coppets. You need " + total + " c ("
-                    + amount + " c + " + fee + " c fee).", NamedTextColor.RED));
-            return true;
+            return Component.text("Not enough coppets. You need " + total + " c ("
+                    + amount + " c + " + fee + " c fee).", NamedTextColor.RED);
         }
 
         long confirmThreshold = plugin.getConfig().getLong("pay.confirm-threshold", 4096L);
@@ -136,10 +143,9 @@ public class PayCommand implements CommandExecutor, TabCompleter {
                     || existing.fee() != fee) {
                 pending.put(payer.getUniqueId(), new PendingConfirm(
                         target.uuid(), target.name(), amount, fee, now + CONFIRM_WINDOW_MS));
-                payer.sendMessage(Component.text("Confirm payment of " + amount + " c to " + target.name()
+                return Component.text("Confirm payment of " + amount + " c to " + target.name()
                         + " (plus " + fee + " c fee, total " + total + " c): run /pay "
-                        + target.name() + " " + amount + " again within 30 seconds.", NamedTextColor.YELLOW));
-                return true;
+                        + target.name() + " " + amount + " again within 30 seconds.", NamedTextColor.YELLOW);
             }
             pending.remove(payer.getUniqueId());
         }
@@ -150,10 +156,9 @@ public class PayCommand implements CommandExecutor, TabCompleter {
         VaultUtil.Payment principalResult = VaultUtil.withdrawChecked(payer.getUniqueId(), amount, "pay-principal " + ref);
         MoneyLedger.clearTag();
         if (!principalResult.succeeded()) {
-            payer.sendMessage(Component.text(principalResult == VaultUtil.Payment.INDETERMINATE
+            return Component.text(principalResult == VaultUtil.Payment.INDETERMINATE
                     ? "Payment status uncertain. Check your balance before trying again."
-                    : "Payment failed: could not withdraw funds.", NamedTextColor.RED));
-            return true;
+                    : "Payment failed: could not withdraw funds.", NamedTextColor.RED);
         }
 
         if (fee > 0) {
@@ -166,8 +171,7 @@ public class PayCommand implements CommandExecutor, TabCompleter {
                     VaultUtil.depositChecked(payer.getUniqueId(), amount, "pay-refund-fee-fail " + ref);
                     MoneyLedger.clearTag();
                 }
-                payer.sendMessage(Component.text("Payment failed while charging the transfer fee.", NamedTextColor.RED));
-                return true;
+                return Component.text("Payment failed while charging the transfer fee.", NamedTextColor.RED);
             }
         }
 
@@ -184,29 +188,26 @@ public class PayCommand implements CommandExecutor, TabCompleter {
                             + " (" + payer.getUniqueId() + ") after failed /pay " + ref);
                 }
             }
-            payer.sendMessage(Component.text("Payment could not be delivered to " + target.name() + ".", NamedTextColor.RED));
-            return true;
+            return Component.text("Payment could not be delivered to " + target.name() + ".", NamedTextColor.RED);
         }
 
-        payer.sendMessage(Component.text("Paid " + amount + " c to " + target.name()
-                + " (fee: " + fee + " c, total: " + total + " c).", NamedTextColor.GREEN));
-        Player onlineTarget = Bukkit.getPlayer(target.uuid());
-        if (onlineTarget != null && onlineTarget.isOnline()) {
-            onlineTarget.sendMessage(Component.text("Received " + amount + " c from " + payer.getName() + ".", NamedTextColor.GOLD));
-            recordIfSameIp(payer, onlineTarget, amount, ref);
-        }
-        return true;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player onlineTarget = Bukkit.getPlayer(target.uuid());
+            if (onlineTarget != null && onlineTarget.isOnline()) {
+                onlineTarget.sendMessage(Component.text("Received " + amount + " c from " + payer.getName() + ".", NamedTextColor.GOLD));
+                recordIfSameIp(payer, onlineTarget, amount, ref);
+            }
+        });
+        return Component.text("Paid " + amount + " c to " + target.name()
+                + " (fee: " + fee + " c, total: " + total + " c).", NamedTextColor.GREEN);
     }
 
     private record ResolvedTarget(UUID uuid, String name) {
     }
 
-    private ResolvedTarget resolveTarget(String input) {
-        Player online = Bukkit.getPlayerExact(input);
-        if (online != null) return new ResolvedTarget(online.getUniqueId(), online.getName());
-
+    /** Reads the player's file, so not on the main thread. */
+    private ResolvedTarget resolveOffline(String input, OfflinePlayer cached) {
         // The server knows who has a name now, the ledger also remembers who had it before.
-        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(input);
         if (cached != null && (cached.hasPlayedBefore() || cached.isOnline())) {
             String name = cached.getName() != null ? cached.getName() : input;
             return new ResolvedTarget(cached.getUniqueId(), name);

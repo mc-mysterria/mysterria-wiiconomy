@@ -63,6 +63,17 @@ See the `/ledger` commands for reading it: `/ledger player <name> [days]`, `/led
 `/ledger today`, `/ledger week`, `/ledger alerts`, `/ledger reconcile`. `/wiic money [days]`
 keeps its old by-source summary, now read from the ledger.
 
+## Where coin work runs
+
+Coins leave the inventory on the main thread, are burned, paid and minted on a worker (`CoinDesk`), and the result is
+handed over on the main thread. The mint book (`mint-book.json`) changes in memory at once and is written by its own
+thread; `MintBook#mint` waits for that write, and `MintBook#awaitSaved` must run before money is paid for burned coins,
+so neither may run on the main thread. A player who left before the hand-over gets the value in the wallet, and a server
+stop finishes open coin actions, `/pay`, hold releases and receipt payouts first.
+
+After a crash, coins that were already deposited can be back in an inventory. They are burned in the mint book, so
+paying them in again holds them as copies: check the player's `BURN` lines before releasing such a hold.
+
 ## Safety
 
 The ledger is best-effort recording on top of iConomy's own transaction log; it never blocks or

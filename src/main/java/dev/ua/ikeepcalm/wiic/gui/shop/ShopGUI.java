@@ -66,7 +66,7 @@ public class ShopGUI {
                 .build();
 
         Map<String, String> extras = Map.of(
-                "%balance%", String.format(Locale.ROOT, "%,.2f", balance),
+                "%balance%", GuiUtil.formatBalance(balance),
                 "%market-index%", String.format(Locale.ROOT, "%.2fx", services.marketIndex().currentIndex())
         );
 

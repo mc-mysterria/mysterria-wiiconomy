@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.money.model.LedgerLine;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
+import dev.ua.ikeepcalm.wiic.utils.LatestWrite;
 import org.bukkit.Location;
 
 import java.io.IOException;
@@ -39,21 +40,24 @@ import java.util.UUID;
  * <ul>
  *   <li>{@link #mint} records the MINT line and saves the book <b>before</b> the
  *       caller hands the coins out. A crash in between leaves coins counted as
- *       minted but never handed over, which is the safe direction.</li>
+ *       minted but never handed over, which is the safe direction. It waits for the
+ *       disk, so it must never run on the main thread.</li>
  *   <li>{@link #burn} accepts at most {@code minted - burned} coins of a mark. Any
  *       excess, any unknown mark and any unmarked coin is held in quarantine (a HOLD
- *       line plus an alert naming the mark, the minter and the depositor).</li>
+ *       line plus an alert naming the mark, the minter and the depositor). It counts
+ *       at once and is written soon after; {@link #awaitSaved} before paying for the
+ *       burned coins, or a crash could leave them spendable next to the payment.</li>
  * </ul>
  *
  * <p>The book is one JSON file, replaced atomically, with a {@code .bak} copy of the
- * previous version.
+ * previous version. Every change is made in memory and written by {@link LatestWrite}.
  */
 public class MintBook {
 
     private static final Gson GSON = new GsonBuilder().create();
     private static final DateTimeFormatter MARK_DAY = DateTimeFormatter.ofPattern("yyMMdd");
 
-    public static final class Mark {
+    public static final class Mark implements Cloneable {
         public String mark;
         public String type;
         public String owner;
@@ -66,9 +70,18 @@ public class MintBook {
         public long out() {
             return Math.max(0, minted - burned);
         }
+
+        @Override
+        protected Mark clone() {
+            try {
+                return (Mark) super.clone();
+            } catch (CloneNotSupportedException e) {
+                throw new AssertionError(e);
+            }
+        }
     }
 
-    public static final class Hold {
+    public static final class Hold implements Cloneable {
         public String id;
         public String time;
         public String player;
@@ -82,6 +95,15 @@ public class MintBook {
         public String status = "open";
         public String resolvedBy;
         public String resolvedAt;
+
+        @Override
+        protected Hold clone() {
+            try {
+                return (Hold) super.clone();
+            } catch (CloneNotSupportedException e) {
+                throw new AssertionError(e);
+            }
+        }
     }
 
     public record BurnResult(long burned, long held) {
@@ -93,11 +115,22 @@ public class MintBook {
         Map<String, Mark> marks = new LinkedHashMap<>();
         List<Hold> holds = new ArrayList<>();
         Set<String> heldPlayers = new LinkedHashSet<>();
+
+        Data copy() {
+            Data copy = new Data();
+            copy.version = version;
+            copy.holdSeq = holdSeq;
+            marks.forEach((key, mark) -> copy.marks.put(key, mark.clone()));
+            holds.forEach(hold -> copy.holds.add(hold.clone()));
+            copy.heldPlayers.addAll(heldPlayers);
+            return copy;
+        }
     }
 
     private final WIIC plugin;
     private final Path file;
     private final Path backup;
+    private final LatestWrite writer = new LatestWrite();
     private Data data = new Data();
 
     public MintBook(WIIC plugin) {
@@ -185,23 +218,27 @@ public class MintBook {
     /**
      * Records newly minted coins and returns the mark to stamp on them. The MINT
      * line is written and the book saved before this returns, so the caller can hand
-     * the coins out safely. Returns null when mint marks are switched off.
+     * the coins out safely. Never call it on the main thread. Returns null when mint
+     * marks are switched off.
      */
-    public synchronized String mint(UUID player, String name, String type, long count, LocalDate day, String reason, String ref) {
+    public String mint(UUID player, String name, String type, long count, LocalDate day, String reason, String ref) {
         if (!enabled() || count <= 0 || CoinUtil.coinValue(type) == 0) return null;
         LocalDate markDay = day == null ? LocalDate.now(ZoneOffset.UTC) : day;
         String mark = markFor(player, type, markDay);
-        Mark record = data.marks.computeIfAbsent(mark, key -> {
-            Mark fresh = new Mark();
-            fresh.mark = key;
-            fresh.type = type;
-            fresh.day = markDay.toString();
-            return fresh;
-        });
-        record.owner = player == null ? null : player.toString();
-        record.ownerName = name;
-        record.minted += count;
-        save();
+        synchronized (this) {
+            Mark record = data.marks.computeIfAbsent(mark, key -> {
+                Mark fresh = new Mark();
+                fresh.mark = key;
+                fresh.type = type;
+                fresh.day = markDay.toString();
+                return fresh;
+            });
+            record.owner = player == null ? null : player.toString();
+            record.ownerName = name;
+            record.minted += count;
+            save();
+        }
+        awaitSaved();
 
         MoneyLedger ledger = plugin.getLedger();
         if (ledger != null && ledger.isRunning()) {
@@ -385,11 +422,15 @@ public class MintBook {
     }
 
     public synchronized boolean holdPlayer(UUID player) {
-        return player != null && data.heldPlayers.add(player.toString()) && save();
+        if (player == null || !data.heldPlayers.add(player.toString())) return false;
+        save();
+        return true;
     }
 
     public synchronized boolean clearPlayerHold(UUID player) {
-        return player != null && data.heldPlayers.remove(player.toString()) && save();
+        if (player == null || !data.heldPlayers.remove(player.toString())) return false;
+        save();
+        return true;
     }
 
     public synchronized boolean hasOpenHoldFor(UUID player) {
@@ -426,7 +467,7 @@ public class MintBook {
         if (data.marks == null) data.marks = new LinkedHashMap<>();
         if (data.holds == null) data.holds = new ArrayList<>();
         if (data.heldPlayers == null) data.heldPlayers = new LinkedHashSet<>();
-        // The whole book is written on every mint and burn, so marks with nothing left in the world are dropped.
+        // The whole book is written after every mint and burn, so marks with nothing left in the world are dropped.
         String oldest = LocalDate.now(ZoneOffset.UTC).minusDays(30).toString();
         data.marks.values().removeIf(mark -> mark.burned == mark.minted && mark.held == 0
                 && mark.day != null && mark.day.compareTo(oldest) < 0);
@@ -438,14 +479,27 @@ public class MintBook {
         return parsed == null ? new Data() : parsed;
     }
 
-    private synchronized boolean save() {
+    private void save() {
+        writer.submit(this::write);
+    }
+
+    /** Waits until every change so far is on disk. Never call it on the main thread. */
+    public void awaitSaved() {
+        writer.await();
+    }
+
+    private boolean write() {
+        Data copy;
+        synchronized (this) {
+            copy = data.copy();
+        }
         try {
             Files.createDirectories(file.getParent());
             if (Files.exists(file)) {
                 Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
             }
             Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temp, GSON.toJson(data), StandardCharsets.UTF_8);
+            Files.writeString(temp, GSON.toJson(copy), StandardCharsets.UTF_8);
             try {
                 Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException atomicUnsupported) {

@@ -14,6 +14,10 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Per-player transaction log writer.
@@ -23,12 +27,14 @@ import java.util.UUID;
  * if they report missing balance. Lines are timestamped and include the UUID so renames
  * don't break the trail.
  *
- * <p>All writes are best-effort: I/O failures are logged to the plugin logger and do not
+ * <p>One thread writes the lines in order. All writes are best-effort: I/O failures are logged to the plugin logger and do not
  * affect the in-game transaction.
  */
 public class TransactionLogger {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(task -> new Thread(task, "WIIC-Audit"));
 
     private TransactionLogger() {}
 
@@ -80,6 +86,24 @@ public class TransactionLogger {
         UUID id = player.getUniqueId();
         String name = player.getName();
         String line = String.format("[%s] [%s] %s%n", LocalDateTime.now().format(TS), id, body);
+        try {
+            WRITER.execute(() -> append(name, line));
+        } catch (RejectedExecutionException stopped) {
+            append(name, line);
+        }
+    }
+
+    /** For onDisable: writes what is still queued. */
+    public static void stop() {
+        WRITER.shutdown();
+        try {
+            WRITER.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void append(String name, String line) {
         try {
             Path dir = WIIC.INSTANCE.getDataFolder().toPath().resolve("logs");
             Files.createDirectories(dir);
