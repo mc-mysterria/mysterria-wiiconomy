@@ -122,19 +122,19 @@ public class MarketPurchaseService {
     private void withdrawAndCommit(Player buyer, UUID uuid, Listing listing, String attemptId, Consumer<Outcome> callback) {
         long price = listing.price();
 
-        // Intent goes to disk before the money moves. If the server dies in the window
-        // around the withdraw, recovery finds this entry and can at least account for the
-        // attempt; without it, a crash mid-withdraw leaves a debited buyer and no record
-        // anywhere that it ever happened.
-        try {
-            journal.append(MarketJournal.Type.BUY, attemptId, uuid, price, null, listing.id().toString());
-        } catch (IllegalStateException e) {
-            plugin.getLogger().severe("Market journal unavailable, refusing purchase: " + e.getMessage());
-            releaseThen(listing, uuid, () -> finish(uuid, callback, Outcome.of(Result.ERROR)));
-            return;
-        }
-
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            // Intent goes to disk before the money moves. If the server dies in the window
+            // around the withdraw, recovery finds this entry and can at least account for the
+            // attempt; without it, a crash mid-withdraw leaves a debited buyer and no record
+            // anywhere that it ever happened.
+            try {
+                journal.append(MarketJournal.Type.BUY, attemptId, uuid, price, null, listing.id().toString());
+            } catch (IllegalStateException e) {
+                plugin.getLogger().severe("Market journal unavailable, refusing purchase: " + e.getMessage());
+                releaseThen(listing, uuid, () -> finish(uuid, callback, Outcome.of(Result.ERROR)));
+                return;
+            }
+
             MoneyLedger.tag("wiic:market_buy", "listing:" + listing.id(), "self", null);
             boolean withdrawn = VaultUtil.withdraw(uuid, price);
             MoneyLedger.clearTag();
@@ -203,7 +203,7 @@ public class MarketPurchaseService {
             if (tax > 0) TransactionDao.log(conn, "TAX", listing.sellerUuid(), null, listing.id(), tax, "sink");
             return null;
         }, done -> {
-            journal.remove(attemptId);
+            db.submit(conn -> journal.remove(attemptId));
             TransactionLogger.logNote(buyer, "MARKET BUY " + listing.material().name() + " x" + listing.amount()
                     + " for " + price + " coppets from " + listing.sellerName() + " (listing " + listing.id() + ")");
             Player seller = Bukkit.getPlayer(listing.sellerUuid());
@@ -233,7 +233,7 @@ public class MarketPurchaseService {
                 TransactionLogger.logNote(buyer, "MARKET BUY refund of " + price + " coppets (sale commit failed) "
                         + (refunded ? "OK" : "FAILED"));
                 releaseThen(listing, uuid, () -> {
-                    if (refunded) journal.remove(attemptId);
+                    if (refunded) db.submit(conn -> journal.remove(attemptId));
                     finish(uuid, callback, Outcome.of(Result.ERROR));
                 });
             });

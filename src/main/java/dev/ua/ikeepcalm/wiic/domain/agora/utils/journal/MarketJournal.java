@@ -27,10 +27,11 @@ import java.util.UUID;
  * mutation forces the channel to disk before returning: a journal that can lose
  * its tail is worse than no journal, because recovery would then trust a lie.
  *
- * <p>All methods must be called on the DB thread or main thread — never
- * concurrently. In practice writes happen on the caller's thread right before a
- * {@code MarketDatabase} submit; the coarse synchronization below keeps the rare
- * overlap safe.
+ * <p>Every write waits for the disk, so writes belong on the DB thread or an async
+ * task. The main thread writes only where an item must leave the journal in the same
+ * tick as it reaches a player (a refused listing, a delivered dealer sale), because a
+ * server stop between the two would lose it. The coarse synchronization below keeps
+ * overlapping writes safe.
  */
 public class MarketJournal {
 

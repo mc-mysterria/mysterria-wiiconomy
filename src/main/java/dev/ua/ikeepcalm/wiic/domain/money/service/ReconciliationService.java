@@ -27,6 +27,9 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Daily economy reconciliation: verifies that the change in total wallets matches
@@ -137,7 +140,7 @@ public class ReconciliationService {
 
     /**
      * Runs a reconciliation check. Main-thread-only inputs (Lands banks, plugin APIs) are
-     * collected on the main thread first, then ledger scanning and snapshot I/O run async.
+     * collected on the main thread first, then the market database, ledger scanning and snapshot I/O run async.
      */
     public CompletableFuture<Result> reconcile(boolean alertOnFailure) {
         CompletableFuture<Result> future = new CompletableFuture<>();
@@ -145,12 +148,9 @@ public class ReconciliationService {
             double landsTotal = readLandsTotal();
             List<String> silent = new ArrayList<>();
             double coiOwed = readPluginDouble("CircleOfImagination", "owedTotal", silent);
-            double factionsMailbox = readPluginDouble("MysterriaFactions", "mailboxMoneyTotal", silent);
-            if (!silent.isEmpty()) {
-                plugin.getLogger().warning("Balance check: " + String.join(", ", silent)
-                        + " can't report the money it owes, so it counts as 0.");
-            }
-            double marketUnclaimed = readMarketUnclaimed();
+            CompletableFuture<?> factionsAsync = readFactionsMailbox();
+            double factionsNow = factionsAsync == null
+                    ? readPluginDouble("MysterriaFactions", "mailboxMoneyTotal", silent) : 0.0;
             long coinsOut = plugin.getMintBook() != null ? plugin.getMintBook().coinsOutValue() : 0L;
             List<String> mintViolations = plugin.getMintBook() != null
                     ? plugin.getMintBook().integrityViolations()
@@ -158,6 +158,19 @@ public class ReconciliationService {
 
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 try {
+                    double factionsMailbox = factionsNow;
+                    if (factionsAsync != null) {
+                        try {
+                            factionsMailbox = ((Number) factionsAsync.get(2, TimeUnit.MINUTES)).doubleValue();
+                        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+                            silent.add("MysterriaFactions");
+                        }
+                    }
+                    if (!silent.isEmpty()) {
+                        plugin.getLogger().warning("Balance check: " + String.join(", ", silent)
+                                + " can't report the money it owes, so it counts as 0.");
+                    }
+                    double marketUnclaimed = readMarketUnclaimed();
                     Result result = finishReconcile(landsTotal, coinsOut, coiOwed,
                             marketUnclaimed, factionsMailbox, mintViolations, alertOnFailure);
                     future.complete(result);
@@ -330,6 +343,19 @@ public class ReconciliationService {
         } catch (Throwable e) {
             plugin.getLogger().warning("Could not read market unclaimed proceeds: " + e.getMessage());
             return 0.0;
+        }
+    }
+
+    /** The mailbox total Factions reads off the main thread, or null when it is missing or too old for that. */
+    private CompletableFuture<?> readFactionsMailbox() {
+        Plugin factions = plugin.getServer().getPluginManager().getPlugin("MysterriaFactions");
+        if (factions == null || !factions.isEnabled()) return null;
+        try {
+            return (CompletableFuture<?>) factions.getClass().getMethod("mailboxMoneyTotalAsync").invoke(factions);
+        } catch (NoSuchMethodException older) {
+            return null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return CompletableFuture.failedFuture(e);
         }
     }
 
