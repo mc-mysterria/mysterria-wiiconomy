@@ -13,6 +13,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.utils.journal.MarketJournal;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.FileUtil;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
+import dev.ua.ikeepcalm.wiic.utils.LatestWrite;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import lombok.Getter;
@@ -30,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
@@ -44,6 +46,7 @@ public class DealerService {
     private final MarketDatabase db;
     private final MarketJournal journal;
     private final Path file;
+    private final LatestWrite writer = new LatestWrite();
     private final Map<String, DealerItem> items = new LinkedHashMap<>();
     private final Map<String, Integer> offers = new LinkedHashMap<>();
     private final Map<UUID, Integer> purchases = new HashMap<>();
@@ -149,16 +152,25 @@ public class DealerService {
         DealerItem item = items.get(itemId);
         long rotation = rolledAt;
         String attemptId = UUID.randomUUID().toString();
-        try {
-            journal.append(MarketJournal.Type.DEALER_BUY, attemptId, uuid, item.getPrice(), item.getItemBytes(), itemId);
-        } catch (IllegalStateException e) {
-            plugin.getLogger().severe("Market journal unavailable, refusing dealer sale: " + e.getMessage());
-            release(rotation, itemId, uuid);
-            finish(uuid, callback, DealResult.ERROR);
-            return;
-        }
+        CompletableFuture<Boolean> reserved = save();
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            boolean ready = reserved.join();
+            if (ready) {
+                try {
+                    journal.append(MarketJournal.Type.DEALER_BUY, attemptId, uuid, item.getPrice(), item.getItemBytes(), itemId);
+                } catch (IllegalStateException e) {
+                    plugin.getLogger().severe("Market journal unavailable, refusing dealer sale: " + e.getMessage());
+                    ready = false;
+                }
+            }
+            if (!ready) {
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    release(rotation, itemId, uuid);
+                    finish(uuid, callback, DealResult.ERROR);
+                });
+                return;
+            }
             MoneyLedger.tag("wiic:market_dealer_buy", "dealer:" + itemId, "self", null);
             boolean paid = VaultUtil.withdraw(uuid, item.getPrice());
             MoneyLedger.clearTag();
@@ -196,13 +208,9 @@ public class DealerService {
         Integer remaining = offers.get(itemId);
         if (item == null || remaining == null || remaining <= 0) return DealResult.SOLD_OUT;
         if (purchasesLeft(uuid) <= 0) return DealResult.LIMIT_REACHED;
-        int bought = today().getOrDefault(uuid, 0);
         offers.put(itemId, remaining - 1);
-        purchases.put(uuid, bought + 1);
-        if (save()) return null;
-        offers.put(itemId, remaining);
-        purchases.put(uuid, bought);
-        return DealResult.ERROR;
+        today().merge(uuid, 1, Integer::sum);
+        return null;
     }
 
     private void release(long rotation, String itemId, UUID uuid) {
@@ -221,6 +229,7 @@ public class DealerService {
             return null;
         });
         // The journal entry must be gone before the item exists in an inventory, or recovery would stash a second copy.
+        // Both in one tick, because a server stop between them would lose the item.
         if (buyer.isOnline() && journal.remove(attemptId)) {
             ItemUtil.giveOrDrop(buyer, goods);
             MarketTradeEvent.fire(uuid, null, goods.getType(), item.getItemBytes(), goods.getAmount(), item.getPrice());
@@ -233,7 +242,7 @@ public class DealerService {
                     System.currentTimeMillis()));
             return null;
         }, done -> {
-            journal.remove(attemptId);
+            db.submit(conn -> journal.remove(attemptId));
             MarketTradeEvent.fire(uuid, null, goods.getType(), item.getItemBytes(), goods.getAmount(), item.getPrice());
             finish(uuid, callback, DealResult.STASHED);
         }, error -> {
@@ -282,8 +291,9 @@ public class DealerService {
         loaded = true;
     }
 
-    private boolean save() {
-        if (!loaded) return false;
+    /** Writes the state as it is now off the main thread; the future is false when that failed. */
+    private CompletableFuture<Boolean> save() {
+        if (!loaded) return CompletableFuture.completedFuture(false);
         YamlConfiguration yaml = new YamlConfiguration();
         for (DealerItem item : items.values()) {
             String path = "items." + item.getId() + ".";
@@ -297,13 +307,16 @@ public class DealerService {
         offers.forEach((id, remaining) -> yaml.set("rotation.offers." + id, remaining));
         yaml.set("rotation.day", day);
         purchases.forEach((uuid, bought) -> yaml.set("rotation.purchases." + uuid, bought));
-        try {
-            FileUtil.writeAtomically(file, yaml.saveToString());
-            return true;
-        } catch (IOException e) {
-            plugin.getLogger().severe("Failed to save dealer.yml: " + e.getMessage());
-            return false;
-        }
+        String text = yaml.saveToString();
+        return writer.submit(() -> {
+            try {
+                FileUtil.writeAtomically(file, text);
+                return true;
+            } catch (IOException e) {
+                plugin.getLogger().severe("Failed to save dealer.yml: " + e.getMessage());
+                return false;
+            }
+        });
     }
 
     public static void releaseAll() {

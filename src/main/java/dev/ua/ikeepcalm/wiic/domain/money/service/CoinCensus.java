@@ -2,9 +2,12 @@ package dev.ua.ikeepcalm.wiic.domain.money.service;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.block.ShulkerBox;
+import org.bukkit.Tag;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -15,9 +18,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.BlockStateMeta;
-import org.bukkit.inventory.meta.BundleMeta;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
@@ -137,15 +137,12 @@ public class CoinCensus implements Listener {
             }
             return;
         }
-        if (!item.hasItemMeta()) return;
-        ItemMeta meta = item.getItemMeta();
-        if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()
-                && blockMeta.getBlockState() instanceof ShulkerBox shulker) {
-            scanItems(shulker.getInventory().getContents(), byMark, unmarked);
-        } else if (meta instanceof BundleMeta bundle) {
-            for (ItemStack nested : bundle.getItems()) {
-                scanItem(nested, byMark, unmarked);
-            }
+        if (Tag.SHULKER_BOXES.isTagged(item.getType())) {
+            ItemContainerContents box = item.getData(DataComponentTypes.CONTAINER);
+            if (box != null) box.contents().forEach(nested -> scanItem(nested, byMark, unmarked));
+        } else if (Tag.ITEMS_BUNDLES.isTagged(item.getType())) {
+            BundleContents bundle = item.getData(DataComponentTypes.BUNDLE_CONTENTS);
+            if (bundle != null) bundle.contents().forEach(nested -> scanItem(nested, byMark, unmarked));
         }
     }
 

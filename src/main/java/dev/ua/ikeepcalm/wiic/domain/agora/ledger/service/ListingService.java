@@ -123,25 +123,21 @@ public class ListingService {
                 price, ListingState.ACTIVE, null, plotId, now, now + config.listingDurationMs(),
                 snapshot.valueKey());
 
-        // The item is already out of the seller's inventory by the time we are called, so it
-        // exists nowhere but this method's local variable until the journal has it. Write
-        // that first — before the fee, before the insert — so no crash can strand it.
-        try {
-            journal.append(MarketJournal.Type.LIST, listingId.toString(), uuid, price, bytes);
-        } catch (IllegalStateException e) {
-            plugin.getLogger().severe("Market journal unavailable, aborting listing: " + e.getMessage());
-            finish(uuid, callback, Outcome.of(Result.ERROR));
-            return;
-        }
-
         // Limits are re-checked authoritatively inside the insert transaction; this earlier
         // read only spares a seller who is over their limit the charge-then-refund dance.
         db.submitThenMain(conn -> {
+            // The item is already out of the seller's inventory by the time we are called, so it
+            // exists nowhere but this method's local variable until the journal has it. Write
+            // that first — before the fee, before the insert — so no crash can strand it. The
+            // database drains at a server stop, so this also runs when the stop comes right now.
+            journal.append(MarketJournal.Type.LIST, listingId.toString(), uuid, price, bytes);
             if (DailyCounterDao.listingsCreatedToday(conn, uuid) >= config.dailyListingLimit()) return Result.DAILY_LIMIT;
             if (ListingDao.countActiveBySeller(conn, uuid) >= config.maxActivePerPlayer()) return Result.MAX_ACTIVE;
             return null;
         }, preflight -> {
             if (preflight != null) {
+                // Pruning and handing back stay in one tick here and below: a server stop between
+                // the two would lose the item.
                 finish(uuid, callback, Outcome.failed(preflight, 0, journal.remove(listingId.toString())));
                 return;
             }
@@ -181,7 +177,7 @@ public class ListingService {
                 if (fee > 0) TransactionDao.log(conn, "LIST_FEE", uuid, null, listingId, fee, "sink");
                 return null;
             }, ignored -> {
-                journal.remove(listingId.toString());
+                db.submit(conn -> journal.remove(listingId.toString()));
                 TransactionLogger.logNote(seller, "MARKET LIST " + snapshot.material().name() + " x" + snapshot.amount()
                         + " for " + price + " coppets (fee " + fee + ") id=" + listingId);
                 finish(uuid, callback, new Outcome(Result.SUCCESS, null, fee, false));

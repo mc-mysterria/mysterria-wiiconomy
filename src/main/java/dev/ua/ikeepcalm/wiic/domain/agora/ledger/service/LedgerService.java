@@ -56,6 +56,7 @@ public class LedgerService {
     public record Summary(List<LedgerEntry> entries, long total) {
     }
 
+    /** Waits for the database, so never on the main thread while the server ticks. */
     public long totalUnclaimedSync() {
         try {
             return db.awaitLoad("ledger-unclaimed-total", LedgerDao::sumAllUnclaimed);
@@ -90,23 +91,17 @@ public class LedgerService {
         }
 
         String batchId = UUID.randomUUID().toString();
-        db.transactionThenMain(conn -> LedgerDao.beginClaim(conn, uuid), sum -> {
+        db.transactionThenMain(conn -> {
+            long claimed = LedgerDao.beginClaim(conn, uuid);
+            // Inside the transaction, so rows can't end up CLAIMING without an entry that recovery acts on.
+            if (claimed > 0) journal.append(MarketJournal.Type.CLAIM, batchId, uuid, claimed, null);
+            return claimed;
+        }, sum -> {
             if (sum <= 0) {
                 IN_FLIGHT.remove(uuid);
                 callback.accept(true, 0L);
                 return;
             }
-            try {
-                journal.append(MarketJournal.Type.CLAIM, batchId, uuid, sum, null);
-            } catch (IllegalStateException e) {
-                plugin.getLogger().severe("Market journal unavailable, aborting ledger claim: " + e.getMessage());
-                revert(uuid, () -> {
-                    IN_FLIGHT.remove(uuid);
-                    callback.accept(false, 0L);
-                });
-                return;
-            }
-
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 ReceiptBook.Outcome outcome = plugin.getReceipts().payOnce(uuid, sum, receipt(batchId), "wiic:market_claim");
                 if (outcome == ReceiptBook.Outcome.UNPROVEN) {
@@ -152,7 +147,8 @@ public class LedgerService {
                     TransactionDao.log(conn, "CLAIM_PROCEEDS", uuid, null, null, sum, null);
                     return null;
                 }, done -> {
-                    journal.remove(batchId);
+                    // On the database thread, so it is gone before this player's next claim begins.
+                    db.submit(conn -> journal.remove(batchId));
                     TransactionLogger.logNote(owner, "MARKET LEDGER claimed " + sum + " coppets");
                     IN_FLIGHT.remove(uuid);
                     callback.accept(true, sum);
@@ -165,6 +161,7 @@ public class LedgerService {
                 });
             });
         }, error -> {
+            db.submit(conn -> journal.remove(batchId));
             IN_FLIGHT.remove(uuid);
             plugin.getLogger().severe("Ledger beginClaim failed for " + owner.getName() + ": " + error);
             callback.accept(false, 0L);
