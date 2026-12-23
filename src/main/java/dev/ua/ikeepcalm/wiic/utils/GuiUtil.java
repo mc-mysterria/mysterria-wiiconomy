@@ -186,10 +186,12 @@ public class GuiUtil {
 
         text = text.replace("%player%", player.getName());
 
-        double balance = WIIC.getEcon() != null
-                ? WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId()).doubleValue()
-                : 0d;
-        text = text.replace("%balance%", String.format("%,.2f", balance));
+        // Asks the economy's database, so main-thread callers whose text shows it pass it in the extras.
+        if (text.contains("%balance%") && !extras.containsKey("%balance%")) {
+            text = text.replace("%balance%", formatBalance(WIIC.getEcon() != null
+                    ? WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId()).doubleValue()
+                    : 0d));
+        }
         text = text.replace("%first-join%",
                 new SimpleDateFormat("yyyy-MM-dd").format(new Date(player.getFirstPlayed())));
         text = text.replace("%tps%", String.format("%.1f", Bukkit.getTPS()[0]));
@@ -207,6 +209,10 @@ public class GuiUtil {
             text = PlaceholderAPI.setPlaceholders(player, text);
         }
         return text;
+    }
+
+    public static String formatBalance(double balance) {
+        return String.format("%,.2f", balance);
     }
 
     public static int slotIndex(List<Integer> slot) {

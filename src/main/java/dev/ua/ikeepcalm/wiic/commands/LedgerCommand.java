@@ -242,22 +242,26 @@ public class LedgerCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /ledger release <holdId>", NamedTextColor.YELLOW));
             return;
         }
+        if (plugin.getMintBook() == null) return;
+        // One at a time with /ledger keep, so two staff members can't both settle the same hold.
+        plugin.getMoneyLane().execute(() -> release(sender, args[1], actorOf(sender)));
+    }
+
+    private void release(CommandSender sender, String holdId, String actor) {
         MintBook mintBook = plugin.getMintBook();
-        if (mintBook == null) return;
-        MintBook.Hold hold = mintBook.hold(args[1]);
+        MintBook.Hold hold = mintBook.hold(holdId);
         if (hold == null || !"open".equals(hold.status)) {
-            sender.sendMessage(Component.text("No open hold with id: " + args[1], NamedTextColor.RED));
+            sendLines(sender, List.of("No open hold with id: " + holdId), NamedTextColor.RED);
             return;
         }
-        String actor = actorOf(sender);
         UUID playerUuid = hold.player != null ? UUID.fromString(hold.player) : null;
         if (playerUuid != null && hold.value > 0) {
             MoneyLedger.tag("wiic:hold_release", "hold:" + hold.id, actor, "ledger release " + hold.id);
             boolean ok = VaultUtil.deposit(playerUuid, hold.value);
             MoneyLedger.clearTag();
             if (!ok) {
-                sender.sendMessage(Component.text("Wallet credit failed for " + hold.playerName + ", so hold " + hold.id
-                        + " stays open. Check their balance before trying again.", NamedTextColor.RED));
+                sendLines(sender, List.of("Wallet credit failed for " + hold.playerName + ", so hold " + hold.id
+                        + " stays open. Check their balance before trying again."), NamedTextColor.RED);
                 return;
             }
         }
@@ -265,6 +269,7 @@ public class LedgerCommand implements CommandExecutor, TabCompleter {
         if (playerUuid != null && !mintBook.hasOpenHoldFor(playerUuid)) {
             mintBook.clearPlayerHold(playerUuid);
         }
+        mintBook.awaitSaved();
         plugin.getLedger().write(LedgerLine.of(LedgerLine.Kind.ADMIN)
                 .t(Instant.now())
                 .account(playerUuid)
@@ -272,8 +277,8 @@ public class LedgerCommand implements CommandExecutor, TabCompleter {
                 .actor(actor)
                 .field("hold", hold.id)
                 .msg("released hold " + hold.id + " (" + hold.value + " c)"));
-        sender.sendMessage(Component.text("Released hold " + hold.id + " and credited "
-                + hold.value + " c to " + hold.playerName + ".", NamedTextColor.GREEN));
+        sendLines(sender, List.of("Released hold " + hold.id + " and credited "
+                + hold.value + " c to " + hold.playerName + "."), NamedTextColor.GREEN);
     }
 
     private void handleKeep(CommandSender sender, String[] args) {
@@ -282,16 +287,19 @@ public class LedgerCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /ledger keep <holdId>", NamedTextColor.YELLOW));
             return;
         }
+        if (plugin.getMintBook() == null) return;
+        plugin.getMoneyLane().execute(() -> keep(sender, args[1], actorOf(sender)));
+    }
+
+    private void keep(CommandSender sender, String holdId, String actor) {
         MintBook mintBook = plugin.getMintBook();
-        if (mintBook == null) return;
-        MintBook.Hold hold = mintBook.hold(args[1]);
+        MintBook.Hold hold = mintBook.hold(holdId);
         if (hold == null || !"open".equals(hold.status)) {
-            sender.sendMessage(Component.text("No open hold with id: " + args[1], NamedTextColor.RED));
+            sendLines(sender, List.of("No open hold with id: " + holdId), NamedTextColor.RED);
             return;
         }
-        String actor = actorOf(sender);
         if (!mintBook.markKept(hold.id, actor)) {
-            sender.sendMessage(Component.text("Could not keep hold " + hold.id, NamedTextColor.RED));
+            sendLines(sender, List.of("Could not keep hold " + hold.id), NamedTextColor.RED);
             return;
         }
         UUID playerUuid = hold.player != null ? UUID.fromString(hold.player) : null;
@@ -302,8 +310,8 @@ public class LedgerCommand implements CommandExecutor, TabCompleter {
                 .actor(actor)
                 .field("hold", hold.id)
                 .msg("kept (confiscated) hold " + hold.id + " (" + hold.value + " c)"));
-        sender.sendMessage(Component.text("Marked hold " + hold.id + " as kept (confiscated). Use /ledger unhold "
-                + hold.playerName + " when ready to lift their player hold.", NamedTextColor.GREEN));
+        sendLines(sender, List.of("Marked hold " + hold.id + " as kept (confiscated). Use /ledger unhold "
+                + hold.playerName + " when ready to lift their player hold."), NamedTextColor.GREEN);
     }
 
     private void handleHoldPlayer(CommandSender sender, String[] args, boolean hold) {

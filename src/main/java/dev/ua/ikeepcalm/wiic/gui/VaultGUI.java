@@ -5,12 +5,12 @@ import dev.ua.ikeepcalm.wiic.domain.wallet.models.WalletData;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
+import dev.ua.ikeepcalm.wiic.domain.money.service.CoinDesk;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.*;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -117,14 +117,12 @@ public class VaultGUI {
         // -- Static config-driven items (e.g. balance header) --
         ConfigurationSection items = config.getConfigurationSection("items");
         if (items != null) {
-            String formattedBalance = PlainTextComponentSerializer.plainText().serialize(CoinUtil.getFormattedPrice(data.getTotalCoppets()));
-            Map<String, String> extras = Map.of("%balance%", formattedBalance);
             for (String key : items.getKeys(false)) {
                 ConfigurationSection section = items.getConfigurationSection(key);
                 if (section == null) continue;
                 int slot = GuiUtil.itemSlot(section);
                 if (slot < 0 || slot >= 27) continue;
-                ItemStack item = GuiUtil.createConfigItem(section, player, extras);
+                ItemStack item = GuiUtil.createConfigItem(section, player);
                 gui.setItem(slot, Item.builder().setItemProvider(item).build());
             }
         }
@@ -160,17 +158,13 @@ public class VaultGUI {
                                 // never exist before the coppets behind it are gone and recorded in
                                 // the mint book.
                                 ItemStack snapshot = confirmed.clone();
-                                Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
+                                CoinDesk desk = WIIC.INSTANCE.getCoinDesk();
+                                desk.run(player, () -> {
                                     ItemStack minted = withdraw(player, snapshot);
-                                    Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
-                                        if (minted != null && !ItemUtil.giveOrDrop(player, minted)) {
-                                            refundWithdrawal(player, minted);
-                                            return;
-                                        }
-                                        if (minted != null) player.saveData();
-                                        openVault(player, onClose);
-                                    });
-                                });
+                                    return () -> {
+                                        if (minted != null) desk.handOver(player, List.of(minted));
+                                    };
+                                }, () -> openVault(player, onClose));
                             }
 
                             @Override
@@ -242,10 +236,8 @@ public class VaultGUI {
                                         return;
                                     }
                                     org.bukkit.Location at = player.getLocation();
-                                    Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
-                                        deposit(player, snapshot, at);
-                                        Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> openVault(player, onClose));
-                                    });
+                                    WIIC.INSTANCE.getCoinDesk().run(player, () -> deposit(player, snapshot, at),
+                                            () -> openVault(player, onClose));
                                 }
 
                                 @Override
@@ -328,7 +320,6 @@ public class VaultGUI {
     }
 
     private void tidyCoins(Player player, Runnable onClose) {
-        MintBook mintBook = WIIC.INSTANCE.getMintBook();
         List<ItemStack> removed = new ArrayList<>();
         ItemStack[] contents = player.getInventory().getContents();
         for (int i = 0; i < contents.length; i++) {
@@ -342,6 +333,11 @@ public class VaultGUI {
             return;
         }
         org.bukkit.Location at = player.getLocation();
+        WIIC.INSTANCE.getCoinDesk().run(player, () -> tidy(player, removed, at), () -> openVault(player, onClose));
+    }
+
+    private Runnable tidy(Player player, List<ItemStack> removed, org.bukkit.Location at) {
+        MintBook mintBook = WIIC.INSTANCE.getMintBook();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         long validCoppets = 0;
         long heldCount = 0;
@@ -365,21 +361,20 @@ public class VaultGUI {
         long licks = rem / 64L;
         long coppets = rem % 64L;
 
-        giveMintedStacks(player, "verldor", verlDors, today, "wiic:tidy");
-        giveMintedStacks(player, "lick", licks, today, "wiic:tidy");
-        giveMintedStacks(player, "coppet", coppets, today, "wiic:tidy");
-        player.saveData();
+        List<ItemStack> fresh = new ArrayList<>(mintStacks(player, "verldor", verlDors, today, "wiic:tidy"));
+        fresh.addAll(mintStacks(player, "lick", licks, today, "wiic:tidy"));
+        fresh.addAll(mintStacks(player, "coppet", coppets, today, "wiic:tidy"));
 
-        if (heldCount > 0) {
-            player.sendMessage(MM.deserialize("<red>" + MintBook.heldNotice(heldCount)));
-        } else {
-            player.sendMessage(MM.deserialize("<green>Coins tidied into fresh stacks."));
-        }
-        openVault(player, onClose);
+        String message = heldCount > 0 ? "<red>" + MintBook.heldNotice(heldCount) : "<green>Coins tidied into fresh stacks.";
+        return () -> {
+            WIIC.INSTANCE.getCoinDesk().handOver(player, fresh);
+            player.sendMessage(MM.deserialize(message));
+        };
     }
 
-    private void giveMintedStacks(Player player, String coinType, long totalCount, LocalDate day, String reason) {
-        if (totalCount <= 0) return;
+    private List<ItemStack> mintStacks(Player player, String coinType, long totalCount, LocalDate day, String reason) {
+        List<ItemStack> stacks = new ArrayList<>();
+        if (totalCount <= 0) return stacks;
         MintBook mintBook = WIIC.INSTANCE.getMintBook();
         String mark = mintBook != null
                 ? mintBook.mint(player.getUniqueId(), player.getName(), coinType, totalCount, day, reason, null)
@@ -390,17 +385,19 @@ public class VaultGUI {
             ItemStack stack = CoinUtil.getCoin(coinType, batch);
             if (stack != null) {
                 if (mark != null) CoinUtil.applyMintMark(stack, mark, day);
-                ItemUtil.giveOrDrop(player, stack);
+                stacks.add(stack);
             }
             left -= batch;
         }
+        return stacks;
     }
 
-    private void deposit(Player player, ItemStack item, org.bukkit.Location at) {
+    /** @return what is left to do on the main thread */
+    private Runnable deposit(Player player, ItemStack item, org.bukkit.Location at) {
         String coinType = CoinUtil.coinType(item);
-        if (coinType == null) return;
+        if (coinType == null) return () -> {};
         long unitValue = CoinUtil.coinValue(coinType);
-        if (unitValue == 0) return;
+        if (unitValue == 0) return () -> {};
 
         MintBook mintBook = WIIC.INSTANCE.getMintBook();
         long count = item.getAmount();
@@ -414,14 +411,13 @@ public class VaultGUI {
             heldCount = burn.held();
         }
 
-        if (heldCount > 0) {
-            long finalHeld = heldCount;
-            Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
-                player.saveData();
-                player.sendMessage(MM.deserialize("<red>" + MintBook.heldNotice(finalHeld)));
-            });
-        }
-        if (validCount <= 0) return;
+        String copies = heldCount > 0 ? "<red>" + MintBook.heldNotice(heldCount) : null;
+        Runnable notice = () -> {
+            if (copies != null) player.sendMessage(MM.deserialize(copies));
+        };
+        if (validCount <= 0) return notice;
+        // The burn must be on disk before the money moves, or a crash could leave the player with both.
+        if (mintBook != null) mintBook.awaitSaved();
 
         long amount = validCount * unitValue;
         BigDecimal before = currentBalance(player);
@@ -431,23 +427,21 @@ public class VaultGUI {
         MoneyLedger.clearTag();
         TransactionLogger.logDeposit(player, item, amount, success);
         TransactionLogger.logBalance(player, currentBalance(player), "after deposit");
-        if (success) {
-            Bukkit.getScheduler().runTask(WIIC.INSTANCE, player::saveData);
-        } else {
-            LocalDate today = LocalDate.now(ZoneOffset.UTC);
-            long finalValid = validCount;
-            Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
-                if (player.isOnline()) {
-                    giveMintedStacks(player, coinType, finalValid, today, "wiic:deposit_refund");
-                    player.saveData();
-                    player.sendMessage(MM.deserialize("<red>Deposit failed. Your verified coins have been returned."));
-                } else {
-                    WIIC.INSTANCE.getLogger().severe("OWED: " + amount + " coppets to " + player.getName()
-                            + " (" + player.getUniqueId() + ") after failed deposit while offline");
-                }
-            });
-            WIIC.INSTANCE.getLogger().warning("Deposit of " + amount + " coppets failed for " + player.getName() + " (" + player.getUniqueId() + ")");
-        }
+        if (success) return notice;
+
+        WIIC.INSTANCE.getLogger().warning("Deposit of " + amount + " coppets failed for " + player.getName() + " (" + player.getUniqueId() + ")");
+        List<ItemStack> returned = mintStacks(player, coinType, validCount, LocalDate.now(ZoneOffset.UTC), "wiic:deposit_refund");
+        return () -> {
+            notice.run();
+            if (Bukkit.getPlayer(player.getUniqueId()) != null) {
+                WIIC.INSTANCE.getCoinDesk().handOver(player, returned);
+                player.sendMessage(MM.deserialize("<red>Deposit failed. Your verified coins have been returned."));
+            } else {
+                WIIC.INSTANCE.getLogger().severe("OWED: " + amount + " coppets to " + player.getName()
+                        + " (" + player.getUniqueId() + ") after failed deposit while offline");
+                WIIC.INSTANCE.getMoneyLane().execute(() -> WIIC.INSTANCE.getCoinDesk().burn(player, returned));
+            }
+        };
     }
 
     /** @return stamped coin stack if the coppets were taken, or null on failure. */
@@ -478,26 +472,6 @@ public class VaultGUI {
             if (mark != null) CoinUtil.applyMintMark(out, mark, today);
         }
         return out;
-    }
-
-    /** The player left before the coins were handed over: the coins are burned again and the wallet gets its money back. */
-    private void refundWithdrawal(Player player, ItemStack coins) {
-        String type = CoinUtil.coinType(coins);
-        long amount = CoinUtil.coinValue(type) * coins.getAmount();
-        Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
-            MintBook mintBook = WIIC.INSTANCE.getMintBook();
-            if (mintBook != null && mintBook.enabled()) {
-                mintBook.burn(player.getUniqueId(), player.getName(), type, CoinUtil.getMintMark(coins),
-                        coins.getAmount(), "wiic:withdraw_refund", null);
-            }
-            MoneyLedger.tag("wiic:withdraw_refund", null, "self", null);
-            boolean refunded = VaultUtil.deposit(player.getUniqueId(), amount);
-            MoneyLedger.clearTag();
-            if (!refunded) {
-                WIIC.INSTANCE.getLogger().severe("OWED: " + amount + " coppets to " + player.getName()
-                        + " (" + player.getUniqueId() + "), who left during a withdrawal");
-            }
-        });
     }
 
     private void sell(Player player, ItemStack item) {

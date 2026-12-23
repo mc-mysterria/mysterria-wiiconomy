@@ -170,7 +170,6 @@ public class VillagerListener implements Listener {
                 merchantInv.setItem(matchedSlot, remaining <= 0 ? null : placed.asQuantity(remaining));
                 mintBook.quarantine(player.getUniqueId(), player.getName(), reqType, mark, copies,
                         "wiic:villager_trade", player.getLocation());
-                player.saveData();
                 player.sendMessage(Component.text(MintBook.heldNotice(copies), NamedTextColor.RED));
                 return;
             }

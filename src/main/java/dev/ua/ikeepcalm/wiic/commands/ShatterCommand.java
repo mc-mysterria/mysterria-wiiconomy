@@ -1,12 +1,13 @@
 package dev.ua.ikeepcalm.wiic.commands;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
+import dev.ua.ikeepcalm.wiic.domain.money.service.CoinDesk;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
-import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -17,6 +18,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 
 public class ShatterCommand implements CommandExecutor {
 
@@ -59,29 +61,27 @@ public class ShatterCommand implements CommandExecutor {
         }
 
         String mark = CoinUtil.getMintMark(item);
+        Location at = player.getLocation();
         player.getInventory().setItemInMainHand(new ItemStack(Material.AIR));
 
-        if (mintBook != null && mintBook.enabled()) {
-            MintBook.BurnResult burn = mintBook.burn(
-                    player.getUniqueId(), player.getName(), coinType, mark, 1, "wiic:split", player.getLocation());
-            if (burn.burned() < 1) {
-                player.saveData();
-                player.sendMessage(Component.text(MintBook.heldNotice(1), NamedTextColor.RED));
-                return true;
+        CoinDesk desk = WIIC.INSTANCE.getCoinDesk();
+        desk.run(player, () -> {
+            boolean marks = mintBook != null && mintBook.enabled();
+            if (marks && mintBook.burn(player.getUniqueId(), player.getName(), coinType, mark, 1, "wiic:split", at).burned() < 1) {
+                return () -> player.sendMessage(Component.text(MintBook.heldNotice(1), NamedTextColor.RED));
             }
-        }
-
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        ItemStack out = CoinUtil.getCoin(targetType, 64);
-        if (out != null) {
-            if (mintBook != null && mintBook.enabled()) {
+            LocalDate today = LocalDate.now(ZoneOffset.UTC);
+            ItemStack out = CoinUtil.getCoin(targetType, 64);
+            if (marks) {
                 String newMark = mintBook.mint(player.getUniqueId(), player.getName(), targetType, 64, today, "wiic:split", null);
                 if (newMark != null) CoinUtil.applyMintMark(out, newMark, today);
             }
-            ItemUtil.giveOrDrop(player, out);
-        }
-        player.saveData();
-        player.sendMessage(Component.text("Shattered!", NamedTextColor.GREEN));
+            return () -> {
+                desk.handOver(player, List.of(out));
+                player.sendMessage(Component.text("Shattered!", NamedTextColor.GREEN));
+            };
+        }, () -> {
+        });
         return true;
     }
 }

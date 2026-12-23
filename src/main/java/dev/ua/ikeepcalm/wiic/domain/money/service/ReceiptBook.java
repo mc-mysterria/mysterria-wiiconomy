@@ -9,15 +9,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
  * Remembers which payouts were made, one line per step in an append-only file. The wallet belongs to iConomyUnlocked,
  * so the payout and its receipt cannot be saved in one step: OPEN is on disk before the money moves and PAID after it.
  * A receipt that is still OPEN after a restart may or may not have been paid, so it is never paid again by itself.
+ * Calls for the same receipt wait for each other, other payouts do not.
  */
 public class ReceiptBook {
 
@@ -26,7 +27,8 @@ public class ReceiptBook {
     public enum Outcome {PAID, FAILED, UNPROVEN}
 
     private final Path file;
-    private final Map<String, State> states = new HashMap<>();
+    private final Map<String, State> states = new ConcurrentHashMap<>();
+    private final Map<String, Object> locks = new ConcurrentHashMap<>();
 
     public ReceiptBook(Path file) throws IOException {
         this.file = file;
@@ -41,8 +43,14 @@ public class ReceiptBook {
         }
     }
 
-    public synchronized Outcome pay(UUID player, String receipt, Supplier<Payment> deposit) {
+    public Outcome pay(UUID player, String receipt, Supplier<Payment> deposit) {
         String key = key(player, receipt);
+        synchronized (locks.computeIfAbsent(key, unused -> new Object())) {
+            return pay(key, deposit);
+        }
+    }
+
+    private Outcome pay(String key, Supplier<Payment> deposit) {
         State known = states.get(key);
         if (known == State.PAID) return Outcome.PAID;
         if (known == State.OPEN) return Outcome.UNPROVEN;
@@ -63,7 +71,7 @@ public class ReceiptBook {
         return result == State.PAID ? Outcome.PAID : Outcome.FAILED;
     }
 
-    public synchronized State state(UUID player, String receipt) {
+    public State state(UUID player, String receipt) {
         return states.get(key(player, receipt));
     }
 
