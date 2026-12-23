@@ -14,6 +14,8 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.coi.ItemInspector;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.journal.JournalRecovery;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.journal.MarketJournal;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.Bukkit;
@@ -90,6 +92,11 @@ public class ListingService {
      */
     public void createListing(Player seller, ItemStack item, long price, String plotId, Consumer<Outcome> callback) {
         UUID uuid = seller.getUniqueId();
+        MintBook mintBook = plugin.getMintBook();
+        if (mintBook != null && mintBook.isPlayerHeld(uuid)) {
+            callback.accept(new Outcome(Result.ITEM_DENIED, "Your account has an active coin hold pending staff review.", 0, false));
+            return;
+        }
         if (!IN_FLIGHT.add(uuid)) {
             callback.accept(Outcome.of(Result.ALREADY_IN_PROGRESS));
             return;
@@ -149,12 +156,17 @@ public class ListingService {
                                  ItemSnapshot snapshot, long price, long fee, Consumer<Outcome> callback) {
         // Fee is a sink (never deposited anywhere), see market.yml.
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            if (fee > 0 && !VaultUtil.withdraw(uuid, fee)) {
-                TransactionLogger.logNote(seller, "MARKET LIST fee withdraw of " + fee + " coppets failed");
-                boolean pruned = journal.remove(listingId.toString());
-                Bukkit.getScheduler().runTask(plugin, () ->
-                        finish(uuid, callback, Outcome.failed(Result.INSUFFICIENT_FEE, fee, pruned)));
-                return;
+            if (fee > 0) {
+                MoneyLedger.tag("wiic:market_list_fee", "listing:" + listingId, "self", null);
+                boolean paid = VaultUtil.withdraw(uuid, fee);
+                MoneyLedger.clearTag();
+                if (!paid) {
+                    TransactionLogger.logNote(seller, "MARKET LIST fee withdraw of " + fee + " coppets failed");
+                    boolean pruned = journal.remove(listingId.toString());
+                    Bukkit.getScheduler().runTask(plugin, () ->
+                            finish(uuid, callback, Outcome.failed(Result.INSUFFICIENT_FEE, fee, pruned)));
+                    return;
+                }
             }
 
             db.transactionThenMain(conn -> {
@@ -214,7 +226,9 @@ public class ListingService {
     private void refundFee(Player seller, UUID uuid, long fee, String reason) {
         if (fee <= 0) return;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            MoneyLedger.tag("wiic:market_list_fee_refund", null, "self", null);
             boolean refunded = VaultUtil.deposit(uuid, fee);
+            MoneyLedger.clearTag();
             TransactionLogger.logNote(seller, "MARKET LIST fee refund of " + fee + " coppets ("
                     + reason + ") " + (refunded ? "OK" : "FAILED"));
             if (!refunded) {

@@ -5,6 +5,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.entrance.service.EntranceService;
 import me.angeschossen.lands.api.LandsIntegration;
 import me.angeschossen.lands.api.land.Area;
 import me.angeschossen.lands.api.land.Land;
+import me.angeschossen.lands.api.nation.Nation;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -63,5 +64,17 @@ public class LandsHook {
     public boolean landStillClaims(String landId, Location location) {
         LandInfo info = landAt(location);
         return info != null && info.id().equals(landId);
+    }
+
+    /** Sum of all Land and Nation bank balances, for daily economy reconciliation. */
+    public double totalBanks() {
+        double total = 0.0;
+        for (Land land : api.getLands()) {
+            total += land.getBalance();
+        }
+        for (Nation nation : api.getNations()) {
+            total += nation.getBalance();
+        }
+        return total;
     }
 }

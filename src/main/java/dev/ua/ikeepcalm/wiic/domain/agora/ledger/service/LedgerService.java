@@ -6,8 +6,8 @@ import dev.ua.ikeepcalm.wiic.domain.agora.db.MarketDatabase;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.TransactionDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.LedgerEntry;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.journal.MarketJournal;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptBook;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
-import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -56,6 +56,15 @@ public class LedgerService {
     public record Summary(List<LedgerEntry> entries, long total) {
     }
 
+    public long totalUnclaimedSync() {
+        try {
+            return db.awaitLoad("ledger-unclaimed-total", LedgerDao::sumAllUnclaimed);
+        } catch (Exception e) {
+            plugin.getLogger().warning("Could not sum unclaimed market proceeds: " + e.getMessage());
+            return 0L;
+        }
+    }
+
     public void summary(Player owner, Consumer<Summary> callback) {
         db.submitThenMain(conn -> new Summary(
                         LedgerDao.unclaimedEntries(conn, owner.getUniqueId(), PAGE_SIZE),
@@ -64,6 +73,10 @@ public class LedgerService {
                     plugin.getLogger().severe("Ledger query failed for " + owner.getName() + ": " + error);
                     callback.accept(new Summary(List.of(), 0));
                 });
+    }
+
+    public static String receipt(String batchId) {
+        return "market_claim:" + batchId;
     }
 
     /**
@@ -95,8 +108,18 @@ public class LedgerService {
             }
 
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-                boolean deposited = VaultUtil.deposit(uuid, sum);
-                if (!deposited) {
+                ReceiptBook.Outcome outcome = plugin.getReceipts().payOnce(uuid, sum, receipt(batchId), "wiic:market_claim");
+                if (outcome == ReceiptBook.Outcome.UNPROVEN) {
+                    // The rows stay CLAIMING: handing them back could pay this batch a second time.
+                    TransactionLogger.logNote(owner, "MARKET LEDGER claim of " + sum + " coppets is held for staff");
+                    journal.remove(batchId);
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        IN_FLIGHT.remove(uuid);
+                        callback.accept(false, 0L);
+                    });
+                    return;
+                }
+                if (outcome == ReceiptBook.Outcome.FAILED) {
                     TransactionLogger.logNote(owner, "MARKET LEDGER claim deposit of " + sum + " coppets FAILED");
                     journal.remove(batchId);
                     revert(uuid, () -> {

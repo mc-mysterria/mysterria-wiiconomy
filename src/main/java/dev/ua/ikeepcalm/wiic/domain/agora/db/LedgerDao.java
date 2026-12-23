@@ -48,6 +48,15 @@ public class LedgerDao {
         }
     }
 
+    public static long sumAllUnclaimed(Connection c) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT COALESCE(SUM(net), 0) FROM ledger_entries WHERE state IN ('UNCLAIMED', 'CLAIMING')")) {
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0;
+            }
+        }
+    }
+
     public static List<LedgerEntry> unclaimedEntries(Connection c, UUID owner, int limit) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("""
                 SELECT * FROM ledger_entries WHERE owner_uuid = ? AND state = 'UNCLAIMED'

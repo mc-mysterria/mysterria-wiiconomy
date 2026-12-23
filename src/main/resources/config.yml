@@ -217,13 +217,12 @@ ores:
   OTHER: 0.0
 
 minimum-value: 0
-daily-limit: 128
+daily-limit: 384
 
-# Coin display names and formatted-price strings.
-# All support MiniMessage formatting. %value% is replaced with the count.
-# "name"   — displayed on the physical item and in GUI previews (non-italic, no translatable)
-# "format" — used in balance / price strings, e.g. "<yellow>3 ᴠᴇʀʟ ᴅᴏʀs"
+# Coin deposits, withdrawals and splits can be turned off as a kill switch while
+# the wallet balance, /pay and shops keep working. See /wiic coins on|off.
 coins:
+  enabled: true
   verldor:
     name:   "<yellow>ᴠᴇʀʟ ᴅᴏʀ"
     format: "<yellow>%value% ᴠᴇʀʟ ᴅᴏʀs"
@@ -234,6 +233,42 @@ coins:
     name:   "<gold>ᴄᴏᴘᴘᴇᴛ"
     format: "<gold>%value% ᴄᴏᴘᴘᴇᴛs"
   zero:     "<gray>0 ᴄᴏᴘᴘᴇᴛs"
+
+# Player-to-player payment. Whole coppets only; the payer also pays a fee that is
+# destroyed. fee-percent is rounded up, with fee-min as the floor (in coppets).
+pay:
+  fee-percent: 2.0
+  fee-min: 1
+  # Above this many coppets (1 verldor = 4096) the payer must confirm twice.
+  confirm-threshold: 4096
+
+# Append-only money ledger. Writes one JSON line per wallet change and per coin
+# mint/burn/hold to plugins/WIIC/ledger/<UTC date>.jsonl. See docs/LEDGER.md.
+ledger:
+  enabled: true
+  # Coin mint marks and the copy check. Off turns coins back into plain gold ingots.
+  mint-marks: true
+  # Coins, /pay and market listings lock for a player who paid in copies on this many different days.
+  lock-after-days: 3
+  alerts:
+    # Discord webhook URL for staff alerts. Empty = in-game alerts only.
+    discord-webhook: ""
+    # In-game permission nodes that receive alerts (see wiic.ledger.alerts).
+    in-game: true
+    # Commands only staff can run that change money. A wallet change caused by one of these, or by any
+    # console command, is alerted every time. Other commands are only written to the ledger.
+    staff-commands: [money, wiic, ledger, lands admin, nations admin, faction admin, coi admin]
+    # "Possible coin dupe" alert: copies of this many different marks within the window, or one hold above this value.
+    dupe-mark-count: 3
+    dupe-window-minutes: 60
+    dupe-value-coppets: 4096
+    # Daily per-player faucet alert thresholds (coppets).
+    faucet-limit-low: 2048
+    faucet-limit-seq7: 4096
+    faucet-limit-seq5: 8192
+    # Source spike alert: today > multiplier * 7d average AND > min-coppets.
+    spike-multiplier: 3.0
+    spike-min-coppets: 2000
 
 # Appraisal detail lines shown in the SellingGUI item preview lore.
 # All values support MiniMessage formatting. Use %value% for the numeric placeholder.
@@ -249,7 +284,7 @@ appraiser:
 villagers:
   version: 2
   emeralds-to-coppets-multiplier: 1.0
-  convert-trade-results: true
+  convert-trade-results: false
   use-coins-only-for-rare-items: true
 
 debug:

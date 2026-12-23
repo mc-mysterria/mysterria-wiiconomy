@@ -14,6 +14,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.plots.model.PlotRental;
 import dev.ua.ikeepcalm.wiic.domain.agora.plots.model.PlotShop;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.coi.ItemInspector;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.SaleNotifier;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
@@ -423,7 +424,10 @@ public class PlotShopService {
         long price = shop.price();
         String itemName = shop.displayName() != null ? shop.displayName() : String.valueOf(shop.material());
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            if (!VaultUtil.withdraw(buyerId, price)) {
+            MoneyLedger.tag("wiic:market_stall_buy", "stall:" + shop.id(), "self", null);
+            boolean paid = VaultUtil.withdraw(buyerId, price);
+            MoneyLedger.clearTag();
+            if (!paid) {
                 TransactionLogger.logNote(buyer, "MARKET STALL withdraw of " + price
                         + " coppets failed at " + shop.plotId());
                 finish(buyerId, shop.id(), callback, Purchase.of(BuyResult.INSUFFICIENT_FUNDS));
@@ -433,6 +437,11 @@ public class PlotShopService {
                 // Re-read the container on the main thread: the async hop is exactly where
                 // the owner can have emptied it, and taking a partial handful would be the
                 // one outcome worse than refusing the sale.
+                if (!buyer.isOnline()) {
+                    refund(buyer, buyerId, price, "buyer left before the counter could hand it over");
+                    finish(buyerId, shop.id(), callback, Purchase.of(BuyResult.CLOSED));
+                    return;
+                }
                 Inventory live = containerOf(shop);
                 if (live == null || !takeStock(live, template, wanted)) {
                     refund(buyer, buyerId, price, "stock gone before the counter could hand it over");
@@ -574,7 +583,9 @@ public class PlotShopService {
 
     private void refund(Player buyer, UUID buyerId, long amount, String reason) {
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            MoneyLedger.tag("wiic:market_stall_refund", null, "self", null);
             boolean refunded = VaultUtil.deposit(buyerId, amount);
+            MoneyLedger.clearTag();
             TransactionLogger.logNote(buyer, "MARKET STALL refund of " + amount + " coppets ("
                     + reason + ") " + (refunded ? "OK" : "FAILED"));
             if (!refunded) {

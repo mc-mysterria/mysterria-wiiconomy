@@ -1,9 +1,18 @@
 package dev.ua.ikeepcalm.wiic;
 
+import dev.ua.ikeepcalm.wiic.api.WalletReceipts;
 import dev.ua.ikeepcalm.wiic.commands.*;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
-import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyFlowService;
+import dev.ua.ikeepcalm.wiic.domain.money.service.AlertService;
+import dev.ua.ikeepcalm.wiic.domain.money.service.CoinCensus;
+import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptBook;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptService;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReconciliationService;
+import dev.ua.ikeepcalm.wiic.domain.money.service.WeeklyReportService;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketModule;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopCatalog;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopPricing;
@@ -20,9 +29,11 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Objects;
 
 @Getter
@@ -46,7 +57,28 @@ public class WIIC extends JavaPlugin {
     private MarketModule marketModule;
 
     @Getter
-    private MoneyFlowService moneyFlow;
+    private MoneyLedger ledger;
+
+    @Getter
+    private AlertService alerts;
+
+    @Getter
+    private CoinSwitch coinSwitch;
+
+    @Getter
+    private MintBook mintBook;
+
+    @Getter
+    private ReceiptService receipts;
+
+    @Getter
+    private CoinCensus coinCensus;
+
+    @Getter
+    private ReconciliationService reconciliation;
+
+    @Getter
+    private WeeklyReportService weeklyReport;
 
     public static String getNamespace() {
         return pluginNamespace;
@@ -81,8 +113,38 @@ public class WIIC extends JavaPlugin {
             return;
         }
 
-        moneyFlow = new MoneyFlowService(this);
-        if (!moneyFlow.start()) moneyFlow = null;
+        alerts = new AlertService(this);
+        coinSwitch = new CoinSwitch(this);
+        mintBook = new MintBook(this);
+        ledger = new MoneyLedger(this);
+        if (ledger.start()) {
+            ledger.setAlertSink(alerts::send);
+        } else {
+            ledger = null;
+        }
+
+        try {
+            receipts = new ReceiptService(this, new ReceiptBook(getDataFolder().toPath().resolve("receipts.log")));
+        } catch (IOException e) {
+            getLogger().severe("Disabled because receipts.log cannot be read, payouts could be paid twice: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        getServer().getServicesManager().register(WalletReceipts.class, receipts, this, ServicePriority.Normal);
+
+        coinCensus = new CoinCensus(this);
+        coinCensus.start();
+
+        PayCommand payCommand = new PayCommand(this);
+        if (getCommand("pay") != null) {
+            Objects.requireNonNull(getCommand("pay")).setExecutor(payCommand);
+            Objects.requireNonNull(getCommand("pay")).setTabCompleter(payCommand);
+        }
+        LedgerCommand ledgerCommand = new LedgerCommand(this);
+        if (getCommand("ledger") != null) {
+            Objects.requireNonNull(getCommand("ledger")).setExecutor(ledgerCommand);
+            Objects.requireNonNull(getCommand("ledger")).setTabCompleter(ledgerCommand);
+        }
 
         // Underground Market — optional module; needs Vault, so wired after setupEconomy().
         marketModule = MarketModule.enableIfConfigured(this);
@@ -91,6 +153,11 @@ public class WIIC extends JavaPlugin {
             Objects.requireNonNull(getCommand("wiicmarket")).setExecutor(marketCommand);
             Objects.requireNonNull(getCommand("wiicmarket")).setTabCompleter(marketCommand);
         }
+
+        reconciliation = new ReconciliationService(this);
+        reconciliation.start();
+        weeklyReport = new WeeklyReportService(this);
+        weeklyReport.start();
     }
 
     private ShopServices buildShopServices() {
@@ -116,8 +183,11 @@ public class WIIC extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (weeklyReport != null) weeklyReport.stop();
+        if (reconciliation != null) reconciliation.stop();
+        if (coinCensus != null) coinCensus.stop();
         if (marketModule != null) marketModule.shutdown();
-        if (moneyFlow != null) moneyFlow.stop();
+        if (ledger != null) ledger.stop();
         if (shopServices != null) shopServices.marketIndex().stop();
         // Static, so it survives a plugin reload. A purchase whose callback was dropped
         // during shutdown would otherwise leave that player permanently unable to buy.

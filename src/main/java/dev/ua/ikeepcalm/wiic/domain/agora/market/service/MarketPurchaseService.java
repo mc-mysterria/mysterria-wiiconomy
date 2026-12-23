@@ -16,6 +16,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.source.ListingState;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.SaleNotifier;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import org.bukkit.Bukkit;
@@ -134,7 +135,9 @@ public class MarketPurchaseService {
         }
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            MoneyLedger.tag("wiic:market_buy", "listing:" + listing.id(), "self", null);
             boolean withdrawn = VaultUtil.withdraw(uuid, price);
+            MoneyLedger.clearTag();
             if (!withdrawn) {
                 TransactionLogger.logNote(buyer, "MARKET BUY withdraw of " + price + " coppets failed for listing " + listing.id());
                 journal.remove(attemptId);
@@ -225,17 +228,27 @@ public class MarketPurchaseService {
             // disk so startup recovery can finish the sale if this was a crash; for a
             // plain SQL failure we refund immediately and release the reservation.
             plugin.getLogger().severe("Market sale commit failed for listing " + listing.id() + ": " + error);
-            refund(buyer, uuid, price, "sale commit failed");
-            releaseThen(listing, uuid, () -> {
-                journal.remove(attemptId);
-                finish(uuid, callback, Outcome.of(Result.ERROR));
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                boolean refunded = plugin.getReceipts().pay(uuid, price, refundReceipt(attemptId), "wiic:market_buy_refund");
+                TransactionLogger.logNote(buyer, "MARKET BUY refund of " + price + " coppets (sale commit failed) "
+                        + (refunded ? "OK" : "FAILED"));
+                releaseThen(listing, uuid, () -> {
+                    if (refunded) journal.remove(attemptId);
+                    finish(uuid, callback, Outcome.of(Result.ERROR));
+                });
             });
         });
     }
 
+    public static String refundReceipt(String attemptId) {
+        return "market_refund:" + attemptId;
+    }
+
     private void refund(Player buyer, UUID uuid, long amount, String reason) {
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            MoneyLedger.tag("wiic:market_buy_refund", null, "self", null);
             boolean refunded = VaultUtil.deposit(uuid, amount);
+            MoneyLedger.clearTag();
             TransactionLogger.logNote(buyer, "MARKET BUY refund of " + amount + " coppets (" + reason + ") "
                     + (refunded ? "OK" : "FAILED"));
             if (!refunded) plugin.getLogger().severe("Failed to refund " + amount + " coppets to " + uuid);

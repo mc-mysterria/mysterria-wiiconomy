@@ -11,6 +11,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.plots.model.PlotRental;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.npc.model.PlotVendorSpawner;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.coi.ItemInspector;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import dev.ua.ikeepcalm.wiic.utils.WorldUtil;
@@ -252,10 +253,15 @@ public class PlotService {
         long paidUntil = now + config.plotPeriodMs();
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            if (price > 0 && !VaultUtil.withdraw(uuid, price)) {
-                TransactionLogger.logNote(player, "MARKET PLOT rent withdraw of " + price + " coppets failed");
-                finish(uuid, callback, RentResult.INSUFFICIENT_FUNDS);
-                return;
+            if (price > 0) {
+                MoneyLedger.tag("wiic:market_plot_rent", "plot:" + plotId, "self", null);
+                boolean paid = VaultUtil.withdraw(uuid, price);
+                MoneyLedger.clearTag();
+                if (!paid) {
+                    TransactionLogger.logNote(player, "MARKET PLOT rent withdraw of " + price + " coppets failed");
+                    finish(uuid, callback, RentResult.INSUFFICIENT_FUNDS);
+                    return;
+                }
             }
             db.transactionThenMain(conn -> {
                 if (PlotDao.countByRenter(conn, uuid) >= config.plotMaxPerPlayer()) {
@@ -302,10 +308,15 @@ public class PlotService {
         long period = config.plotPeriodMs();
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            if (price > 0 && !VaultUtil.withdraw(uuid, price)) {
-                TransactionLogger.logNote(player, "MARKET PLOT upkeep withdraw of " + price + " coppets failed");
-                finish(uuid, callback, RentResult.INSUFFICIENT_FUNDS);
-                return;
+            if (price > 0) {
+                MoneyLedger.tag("wiic:market_plot_upkeep", "plot:" + plotId, "self", null);
+                boolean paid = VaultUtil.withdraw(uuid, price);
+                MoneyLedger.clearTag();
+                if (!paid) {
+                    TransactionLogger.logNote(player, "MARKET PLOT upkeep withdraw of " + price + " coppets failed");
+                    finish(uuid, callback, RentResult.INSUFFICIENT_FUNDS);
+                    return;
+                }
             }
             db.transactionThenMain(conn -> {
                 if (!PlotDao.extend(conn, plotId, uuid, now, period)) {
@@ -543,6 +554,8 @@ public class PlotService {
                 PlotSnapshot.restore(plugin, world, region, snapshot, () -> {
                     evicting.remove(plotId);
                     plugin.getLogger().info("Plot " + plotId + " restored to its snapshot");
+                    // The goods are in the stash now. A crash before the next autosave would bring the full chests back.
+                    world.save();
                     callback.accept(true);
                 });
             } catch (Exception e) {
@@ -660,7 +673,9 @@ public class PlotService {
     private void refund(Player player, UUID uuid, long amount, String reason) {
         if (amount <= 0) return;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            MoneyLedger.tag("wiic:market_plot_refund", null, "self", null);
             boolean refunded = VaultUtil.deposit(uuid, amount);
+            MoneyLedger.clearTag();
             TransactionLogger.logNote(player, "MARKET PLOT refund of " + amount + " coppets ("
                     + reason + ") " + (refunded ? "OK" : "FAILED"));
             if (!refunded) {

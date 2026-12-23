@@ -1,6 +1,8 @@
 package dev.ua.ikeepcalm.wiic.commands;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
+import dev.ua.ikeepcalm.wiic.domain.money.model.LedgerLine;
+import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopCatalog;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
@@ -58,7 +60,7 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args.length == 0) {
-            sender.sendMessage(Component.text("Usage: /wiic <reload|restore|debug|version|shop-audit|money|veil>")
+            sender.sendMessage(Component.text("Usage: /wiic <reload|restore|debug|version|shop-audit|money|coins|veil>")
                     .color(NamedTextColor.YELLOW));
             return true;
         }
@@ -109,6 +111,10 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
                 showMoneyFlow(sender, args);
                 break;
 
+            case "coins":
+                handleCoinsSwitch(sender, args);
+                break;
+
             case "veil":
                 if (sender instanceof Player player) {
                     playVeil(player);
@@ -116,12 +122,43 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
                 break;
 
             default:
-                sender.sendMessage(Component.text("Usage: /wiic <reload|restore|debug|version|shop-audit|money|veil>")
+                sender.sendMessage(Component.text("Usage: /wiic <reload|restore|debug|version|shop-audit|money|coins|veil>")
                         .color(NamedTextColor.YELLOW));
                 break;
         }
 
         return true;
+    }
+
+    private void handleCoinsSwitch(CommandSender sender, String[] args) {
+        CoinSwitch coinSwitch = plugin.getCoinSwitch();
+        if (coinSwitch == null) {
+            sender.sendMessage(Component.text("Coin switch is not available.", NamedTextColor.RED));
+            return;
+        }
+        if (args.length < 2 || "status".equalsIgnoreCase(args[1])) {
+            String off = coinSwitch.offReason();
+            sender.sendMessage(Component.text(off == null ? "Coins are ON." : "Coins are OFF (" + off + ").",
+                    off == null ? NamedTextColor.GREEN : NamedTextColor.RED));
+            return;
+        }
+        String mode = args[1].toLowerCase();
+        if (!"on".equals(mode) && !"off".equals(mode)) {
+            sender.sendMessage(Component.text("Usage: /wiic coins <on|off|status>", NamedTextColor.YELLOW));
+            return;
+        }
+        boolean enable = "on".equals(mode);
+        coinSwitch.setEnabled(enable);
+        String actor = sender instanceof Player p ? "staff:" + p.getUniqueId() + " " + p.getName() : "console";
+        if (plugin.getLedger() != null && plugin.getLedger().isRunning()) {
+            plugin.getLedger().write(LedgerLine.of(LedgerLine.Kind.ADMIN)
+                    .t(java.time.Instant.now())
+                    .actor(actor)
+                    .cmd("wiic coins " + mode)
+                    .msg("coins switched " + mode));
+        }
+        sender.sendMessage(Component.text("Coins switched " + mode.toUpperCase() + ".",
+                enable ? NamedTextColor.GREEN : NamedTextColor.RED));
     }
 
     private void playVeil(Player player) {
@@ -172,7 +209,7 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
     }
 
     private void showMoneyFlow(CommandSender sender, String[] args) {
-        if (plugin.getMoneyFlow() == null) {
+        if (plugin.getLedger() == null) {
             sender.sendMessage(Component.text("Money flow log is not running (needs iConomyUnlocked).").color(NamedTextColor.RED));
             return;
         }
@@ -183,7 +220,7 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("Usage: /wiic money [days]").color(NamedTextColor.YELLOW));
             return;
         }
-        plugin.getMoneyFlow().summarize(days).thenAccept(lines -> Bukkit.getScheduler().runTask(plugin,
+        plugin.getLedger().summarize(days).thenAccept(lines -> Bukkit.getScheduler().runTask(plugin,
                 () -> lines.forEach(line -> sender.sendMessage(Component.text(line).color(NamedTextColor.GOLD)))))
                 .exceptionally(e -> {
                     plugin.getLogger().warning("Money flow summary failed: " + e);
@@ -231,7 +268,8 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
             List<ItemStack> ingredients = recipe.getIngredients();
 
             // Remove existing coins and emeralds
-            ingredients.removeIf(ingredient -> ingredient.getType() == Material.EMERALD || CoinUtil.isCoin(ingredient));
+            ingredients.removeIf(ingredient -> ingredient.getType() == Material.EMERALD
+                    || CoinUtil.isCoin(ingredient) || CoinUtil.isVillagerTradeCoin(ingredient));
 
             // Add back original emerald costs
             int emeralds = originalCosts[i];
@@ -245,7 +283,7 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
 
             // Restore original result if it was emeralds
             ItemStack result = recipe.getResult();
-            if ((result.getType() == Material.EMERALD || CoinUtil.isCoin(result)) && originalResults[i] > 0) {
+            if ((result.getType() == Material.EMERALD || CoinUtil.isCoin(result) || CoinUtil.isVillagerTradeCoin(result)) && originalResults[i] > 0) {
                 result = new ItemStack(Material.EMERALD, originalResults[i]);
             }
 
@@ -353,7 +391,10 @@ public class WiicCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return Arrays.asList("reload", "restore", "debug", "version", "shop-audit", "money", "veil");
+            return Arrays.asList("reload", "restore", "debug", "version", "shop-audit", "money", "coins", "veil");
+        }
+        if (args.length == 2 && "coins".equalsIgnoreCase(args[0])) {
+            return Arrays.asList("on", "off", "status");
         }
         return null;
     }

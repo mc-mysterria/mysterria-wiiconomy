@@ -1,6 +1,7 @@
 package dev.ua.ikeepcalm.wiic.domain.agora.entrance.service;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
+import dev.ua.ikeepcalm.wiic.api.event.MarketEntryEvent;
 import dev.ua.ikeepcalm.wiic.config.MarketConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketFeedback;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.EntranceDao;
@@ -285,6 +286,13 @@ public class EntranceService {
 
     /** Sends {@code player} into the market, persisting their current spot as the return point. */
     public void enter(Player player, MarketEntrance entrance) {
+        MarketEntryEvent entryEvent = MarketEntryEvent.fire(player, entrance);
+        if (entryEvent.isCancelled()) {
+            if (entryEvent.getDenyMessage() != null) {
+                player.sendMessage(entryEvent.getDenyMessage());
+            }
+            return;
+        }
         if (config.entranceRequireTrust() && lands != null && !entrance.isHub()) {
             Location door = entrance.location();
             if (door != null && !lands.isTrusted(player, door)) {

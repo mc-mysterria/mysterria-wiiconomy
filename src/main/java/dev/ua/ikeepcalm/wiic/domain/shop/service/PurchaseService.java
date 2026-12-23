@@ -1,6 +1,7 @@
 package dev.ua.ikeepcalm.wiic.domain.shop.service;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
+import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.MarketIndex;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopCatalog;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
@@ -128,7 +129,10 @@ public class PurchaseService {
                 return;
             }
 
+            String shopRef = "shop:" + material.name().toLowerCase() + ":" + System.currentTimeMillis();
+            MoneyLedger.tag("wiic:shop_buy", shopRef, "self", null);
             boolean withdrawn = VaultUtil.withdraw(uuid, total);
+            MoneyLedger.clearTag();
             if (!withdrawn) {
                 TransactionLogger.logPurchase(player, material, amount, total, indexAtPurchase, false);
                 plugin.getLogger().warning("Shop withdraw of " + total + " coppets failed for " + player.getName() + " (" + uuid + ")");
@@ -143,7 +147,9 @@ public class PurchaseService {
                     // Left between charge and delivery — refund. Money is authoritative,
                     // delivery is the fallible step, so this is the safe failure direction.
                     Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                        MoneyLedger.tag("wiic:shop_refund", shopRef, "self", null);
                         boolean refunded = VaultUtil.deposit(uuid, total);
+                        MoneyLedger.clearTag();
                         TransactionLogger.logNote(player, "PURCHASE delivery aborted (offline) — refund of " + total
                                 + " coppets " + (refunded ? "OK" : "FAILED"));
                         if (!refunded) {
@@ -169,7 +175,9 @@ public class PurchaseService {
                     plugin.getLogger().severe("Shop delivery failed for " + online.getName()
                             + " after charging " + total + " coppets, refunding: " + t);
                     Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                        MoneyLedger.tag("wiic:shop_refund", shopRef, "self", null);
                         boolean refunded = VaultUtil.deposit(uuid, total);
+                        MoneyLedger.clearTag();
                         TransactionLogger.logNote(player, "PURCHASE delivery failed — refund of " + total
                                 + " coppets " + (refunded ? "OK" : "FAILED"));
                         if (!refunded) {

@@ -11,7 +11,9 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.LedgerEntry;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.source.ListingState;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
-import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
+import dev.ua.ikeepcalm.wiic.domain.agora.ledger.service.LedgerService;
+import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketPurchaseService;
+import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptBook;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -171,6 +173,16 @@ public class JournalRecovery {
         if (listing.state() == ListingState.SOLD && entry.player().equals(listing.buyerUuid())) {
             return null; // commit landed before the crash
         }
+        String refund = MarketPurchaseService.refundReceipt(entry.id());
+        ReceiptBook.State refundState = plugin.getReceipts().state(entry.player(), refund);
+        if (refundState == ReceiptBook.State.PAID || refundState == ReceiptBook.State.OPEN) {
+            // The refund had started, so the sale must not complete. The sweeper puts the listing back on sale.
+            if (refundState == ReceiptBook.State.OPEN) {
+                plugin.getLogger().severe("OWED: refund of " + entry.amount() + " c to " + entry.player() + " may or may not have"
+                        + " arrived before the crash. It is held: check /ledger player, then pay it by hand if it is missing.");
+            }
+            return null;
+        }
         if (listing.state() == ListingState.PENDING_PAYMENT && entry.player().equals(listing.buyerUuid())) {
             // Money was taken; complete the sale exactly as commitSale would have.
             long price = listing.price();
@@ -193,7 +205,7 @@ public class JournalRecovery {
         UUID buyer = entry.player();
         long amount = entry.amount();
         return () -> {
-            if (!VaultUtil.deposit(buyer, amount)) {
+            if (!plugin.getReceipts().pay(buyer, amount, refund, "wiic:market_recovery_refund")) {
                 plugin.getLogger().severe("Recovery refund of " + amount + " coppets to "
                         + buyer + " FAILED — manual repair needed");
             } else {
@@ -227,7 +239,13 @@ public class JournalRecovery {
                               Set<String> depositedBatches) throws Exception {
         UUID owner = entry.player();
         if (!LedgerDao.hasClaiming(conn, owner)) return; // claim finished or was reverted already
-        if (depositedBatches.contains(entry.id())) {
+        ReceiptBook.State receipt = plugin.getReceipts().state(owner, LedgerService.receipt(entry.id()));
+        if (receipt == ReceiptBook.State.OPEN) {
+            plugin.getLogger().severe("OWED: market claim of " + entry.amount() + " c by " + owner + " may or may not have"
+                    + " arrived before the crash. It is held: check /ledger player, then pay it by hand if it is missing.");
+            return;
+        }
+        if (receipt == ReceiptBook.State.PAID || depositedBatches.contains(entry.id())) {
             LedgerDao.finishClaim(conn, owner, System.currentTimeMillis());
             TransactionDao.log(conn, "CLAIM_PROCEEDS", owner, null, null, entry.amount(), "journal recovery");
             plugin.getLogger().warning("Recovered deposited ledger claim of " + entry.amount() + " for " + owner);
