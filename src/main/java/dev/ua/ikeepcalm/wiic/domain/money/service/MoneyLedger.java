@@ -14,6 +14,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -105,6 +106,7 @@ public class MoneyLedger implements Listener {
     private final Map<String, Double> sourceAvg7d = new ConcurrentHashMap<>();
 
     private volatile boolean running;
+    private volatile boolean balancesLoaded;
     private volatile BiConsumer<String, String> alertSink;
 
     private MethodHandle updateUuid;
@@ -307,6 +309,19 @@ public class MoneyLedger implements Listener {
     // -------------------------------------------------------------------------
 
     @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        String name = event.getPlayer().getName();
+        if (!balancesLoaded || lastKnownBalance.containsKey(uuid)) return;
+        try {
+            Object holdings = accountHoldings.invoke(accountsGet.invoke(uuid, name));
+            recordOpening(uuid, name, (double) accountBalance.invoke(holdings));
+        } catch (Throwable e) {
+            plugin.getLogger().warning("Could not record the opening balance of " + name + ": " + e);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerCommand(PlayerCommandPreprocessEvent event) {
         String message = event.getMessage();
         String command = message.startsWith("/") ? message.substring(1) : message;
@@ -372,6 +387,7 @@ public class MoneyLedger implements Listener {
     private void recordWallet(UUID uuid, String name, double before, double after) {
         Tag tag = TAG.get();
         if (tag != null) TAG.remove();
+        recordOpening(uuid, name, before);
         remember(uuid, name, after);
 
         double delta = after - before;
@@ -408,6 +424,22 @@ public class MoneyLedger implements Listener {
         if (delta > 0) {
             checkFaucetAndSpike(uuid, name, delta, reason, src);
         }
+    }
+
+    /** Writes the starting money of an account the ledger hasn't seen, because iConomy fires no event for a new account. */
+    private void recordOpening(UUID uuid, String name, double balance) {
+        if (!balancesLoaded || uuid == null || lastKnownBalance.putIfAbsent(uuid, balance) != null) return;
+        remember(uuid, name, balance);
+        if (balance == 0) return;
+        enqueue(LedgerLine.of(LedgerLine.Kind.WALLET)
+                .t(Instant.now())
+                .account(uuid)
+                .name(name)
+                .delta(balance)
+                .before(0.0)
+                .after(balance)
+                .reason("iconomy:account_open")
+                .src("iConomyUnlocked"));
     }
 
     private void onSet(UUID uuid, String name, double after) {
@@ -847,6 +879,7 @@ public class MoneyLedger implements Listener {
                         nameToUuid.putIfAbsent(entry.getValue().toLowerCase(), entry.getKey());
                     }
                 }
+                balancesLoaded = true;
             } catch (Throwable e) {
                 plugin.getLogger().fine("Balance snapshot stopped: " + e);
             }
