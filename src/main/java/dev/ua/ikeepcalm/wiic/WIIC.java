@@ -5,6 +5,7 @@ import dev.ua.ikeepcalm.wiic.commands.*;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.money.service.AlertService;
+import dev.ua.ikeepcalm.wiic.domain.money.service.BankQueue;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinCensus;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinDesk;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
@@ -95,6 +96,11 @@ public class WIIC extends JavaPlugin {
 
     public static String getNamespace() {
         return pluginNamespace;
+    }
+
+    @Override
+    public void onLoad() {
+        BankQueue.register(this);
     }
 
     @Override
@@ -208,6 +214,7 @@ public class WIIC extends JavaPlugin {
         }
         if (marketModule != null) marketModule.shutdown();
         if (ledger != null) ledger.stop();
+        if (alerts != null) alerts.stop();
         if (shopServices != null) shopServices.marketIndex().stop();
         // Static, so it survives a plugin reload. A purchase whose callback was dropped
         // during shutdown would otherwise leave that player permanently unable to buy.

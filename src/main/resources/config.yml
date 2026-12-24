@@ -251,8 +251,7 @@ ledger:
   # Coins, /pay and market listings lock for a player who paid in copies on this many different days.
   lock-after-days: 3
   alerts:
-    # Discord webhook URL for staff alerts. Empty = in-game alerts only.
-    discord-webhook: ""
+    # For alerts on Discord, put the webhook link in plugins/WIIC/discord-webhook.url (this file is copied to GitHub).
     # In-game permission nodes that receive alerts (see wiic.ledger.alerts).
     in-game: true
     # Commands only staff can run that change money. A wallet change caused by one of these, or by any

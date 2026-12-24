@@ -1,6 +1,5 @@
 package dev.ua.ikeepcalm.wiic.domain.money.service;
 
-import com.google.gson.Gson;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.money.model.LedgerLine;
 import net.kyori.adventure.text.Component;
@@ -8,33 +7,28 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Staff alerts for the ledger: every alert is written as an {@code ALERT} ledger
  * line, logged to the console, shown in game to players with
- * {@code wiic.ledger.alerts}, and posted to the Discord webhook in
- * {@code ledger.alerts.discord-webhook} when one is configured.
+ * {@code wiic.ledger.alerts}, and posted to the Discord webhook whose link is in
+ * {@code plugins/WIIC/discord-webhook.url}. The link has a file of its own because
+ * config.yml is copied to GitHub.
  */
 public class AlertService {
 
-    private static final Gson GSON = new Gson();
     private static final long DEDUPE_MILLIS = 60_000L;
 
     private final WIIC plugin;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final DiscordQueue discord;
     private final Map<String, Long> lastSent = new ConcurrentHashMap<>();
 
     public AlertService(WIIC plugin) {
         this.plugin = plugin;
+        this.discord = new DiscordQueue(plugin.getDataFolder().toPath().resolve("discord-webhook.url"), plugin.getLogger());
     }
 
     public void send(String type, String message) {
@@ -72,39 +66,16 @@ public class AlertService {
             }
         }
 
-        String webhook = plugin.getConfig().getString("ledger.alerts.discord-webhook", "");
-        if (webhook != null && !webhook.isBlank()) {
-            postDiscord(webhook.trim(), "**" + kind + "** " + text);
-        }
+        discord.add("**" + kind + "** " + text);
     }
 
-    /** Posts a plain report message to the configured Discord webhook without creating an ALERT line. */
+    /** Posts a plain report message to the Discord webhook without creating an ALERT line. */
     public void postReport(String content) {
-        if (content == null || content.isBlank()) return;
-        String webhook = plugin.getConfig().getString("ledger.alerts.discord-webhook", "");
-        if (webhook != null && !webhook.isBlank()) {
-            postDiscord(webhook.trim(), content);
-        }
+        if (content != null && !content.isBlank()) discord.add(content);
     }
 
-    private void postDiscord(String webhook, String content) {
-        try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("username", "WIIC Ledger");
-            payload.put("content", content.length() > 1900 ? content.substring(0, 1900) : content);
-            payload.put("allowed_mentions", Map.of("parse", java.util.List.of()));
-            HttpRequest request = HttpRequest.newBuilder(URI.create(webhook))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(payload)))
-                    .build();
-            http.sendAsync(request, HttpResponse.BodyHandlers.discarding())
-                    .exceptionally(error -> {
-                        plugin.getLogger().warning("Discord alert failed: " + error.getMessage());
-                        return null;
-                    });
-        } catch (RuntimeException badUrl) {
-            plugin.getLogger().warning("Discord alert webhook is not a valid URL: " + badUrl.getMessage());
-        }
+    /** For onDisable: posts what is still waiting. */
+    public void stop() {
+        discord.stop();
     }
 }
