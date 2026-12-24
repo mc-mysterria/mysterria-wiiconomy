@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -32,7 +33,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Daily economy reconciliation: verifies that the change in total wallets matches
+ * Hourly economy reconciliation: verifies that the change in total wallets matches
  * the sum of recorded WALLET ledger deltas, checks ledger sequence continuity and
  * prior-day file integrity, checks mint-book invariants, and captures the full
  * supply breakdown (wallets, Lands banks, coins out, CoI owed,
@@ -96,7 +97,7 @@ public class ReconciliationService {
     private final WIIC plugin;
     private final Path snapshotFile;
     private LandsHook landsHook;
-    private BukkitTask dailyTask;
+    private BukkitTask nextTask;
 
     public ReconciliationService(WIIC plugin) {
         this.plugin = plugin;
@@ -115,24 +116,24 @@ public class ReconciliationService {
 
     public void start() {
         stop();
-        scheduleNextDailyRun();
+        scheduleNextRun();
     }
 
     public void stop() {
-        if (dailyTask != null) {
-            dailyTask.cancel();
-            dailyTask = null;
+        if (nextTask != null) {
+            nextTask.cancel();
+            nextTask = null;
         }
     }
 
-    private void scheduleNextDailyRun() {
+    private void scheduleNextRun() {
         ZonedDateTime now = ZonedDateTime.now(ZoneOffset.UTC);
-        ZonedDateTime next = now.toLocalDate().plusDays(1).atTime(0, 5).atZone(ZoneOffset.UTC);
+        ZonedDateTime next = now.truncatedTo(ChronoUnit.HOURS).plusHours(1).plusMinutes(5);
         long delaySeconds = Math.max(60, Duration.between(now, next).getSeconds());
-        dailyTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        nextTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             reconcile(true).whenComplete((res, err) -> {
                 if (plugin.isEnabled()) {
-                    Bukkit.getScheduler().runTask(plugin, this::scheduleNextDailyRun);
+                    Bukkit.getScheduler().runTask(plugin, this::scheduleNextRun);
                 }
             });
         }, delaySeconds * 20L);
