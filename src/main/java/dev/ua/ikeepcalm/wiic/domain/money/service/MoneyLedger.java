@@ -86,7 +86,6 @@ public class MoneyLedger implements Listener {
         return thread;
     });
     private final AtomicLong nextSeq = new AtomicLong(1);
-    private final AtomicLong enqueued = new AtomicLong();
     private final Map<Class<?>, String> sourceByClass = new ConcurrentHashMap<>();
     private final StackWalker walker = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private final Map<UUID, Double> lastKnownBalance = new ConcurrentHashMap<>();
@@ -657,23 +656,19 @@ public class MoneyLedger implements Listener {
     public record WalletTotal(long lastSeq, Double wallets) {
     }
 
-    /** Reads the total between two wallet changes, so a payment in flight doesn't look like drift. Not on the main thread. */
+    /** Reads the total while no money moves, so a payment in flight doesn't look like drift. Not on the main thread. */
     public WalletTotal walletTotal() {
-        WalletTotal read = new WalletTotal(lastSeq(), null);
-        for (int attempt = 0; attempt < 50; attempt++) {
-            long before = enqueued.get();
+        return BankQueue.still(() -> {
             try {
                 writer.submit(() -> { }).get(10, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return read;
+                return new WalletTotal(lastSeq(), null);
             } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException e) {
-                return read;
+                return new WalletTotal(lastSeq(), null);
             }
-            read = new WalletTotal(lastSeq(), totalWallets());
-            if (enqueued.get() == before) return read;
-        }
-        return read;
+            return new WalletTotal(lastSeq(), totalWallets());
+        });
     }
 
     public String resolveName(UUID uuid) {
@@ -702,7 +697,6 @@ public class MoneyLedger implements Listener {
 
     private void enqueue(LedgerLine line) {
         if (!running || writer.isShutdown()) return;
-        enqueued.incrementAndGet();
         try {
             writer.execute(() -> append(line));
         } catch (RuntimeException rejected) {
@@ -900,7 +894,7 @@ public class MoneyLedger implements Listener {
     private String resolveSource() {
         return walker.walk(frames -> frames
                 .map(StackWalker.StackFrame::getDeclaringClass)
-                .filter(type -> type != MoneyLedger.class && type != VaultUtil.class)
+                .filter(type -> type != MoneyLedger.class && type != VaultUtil.class && type != BankQueue.class)
                 .map(type -> sourceByClass.computeIfAbsent(type, this::sourceOf))
                 .filter(source -> !source.isEmpty())
                 .findFirst()
