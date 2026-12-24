@@ -269,7 +269,11 @@ public class VaultGUI {
                                     }
                                     Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
                                         sell(player, snapshot);
-                                        Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> openVault(player, onClose));
+                                        Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
+                                            // paid already: a crash must not hand the sold goods back
+                                            if (player.isConnected()) player.saveData();
+                                            openVault(player, onClose);
+                                        });
                                     });
                                 }
 
