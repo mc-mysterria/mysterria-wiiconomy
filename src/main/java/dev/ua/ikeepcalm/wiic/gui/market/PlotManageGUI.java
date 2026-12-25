@@ -189,8 +189,7 @@ public class PlotManageGUI {
 
         Art art = StallArt.draw(new StallArt.State(name(region), rent, time, price, balance));
         Menu menu = new Menu(player, art, StallArt.TITLE);
-        menu.reading(art.slots("stall"), Menu.tip(region.icon(), region.displayName(), "The stall you rent"));
-        menu.item(StallArt.GOODS, Menu.tip(region.icon(), region.displayName(), "The stall you rent"), () -> {});
+        goods(menu, art, region, "The stall you rent");
         menu.reading(art.slots("time"), rent == StallArt.Rent.OVERDUE
                 ? Menu.tip(Material.CLOCK, "The rent is overdue", "Pay within " + time + " or lose the stall")
                 : Menu.tip(Material.CLOCK, "Your rent", "Paid for another " + time));

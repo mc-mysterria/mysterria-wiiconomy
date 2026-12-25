@@ -1,6 +1,7 @@
 package dev.ua.ikeepcalm.wiic.gui.market;
 
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
 import lombok.AllArgsConstructor;
 import net.kyori.adventure.text.format.TextColor;
 
@@ -8,7 +9,6 @@ import net.kyori.adventure.text.format.TextColor;
 class StallArt {
 
     static final String TITLE = "Your Stall";
-    static final int GOODS = 1;
     private static final long WARNING_MS = 24L * 60 * 60 * 1000;
 
     enum Rent {
@@ -45,7 +45,7 @@ class StallArt {
 
     static Art draw(State state) {
         Art art = new Art("stall", "bronze_5");
-        art.cover("stall", "stall", 8, 18).item(GOODS);
+        art.cover("goods", "stall", 8, 18).item(Dialog.GOODS);
         art.centred(Art.cut(state.stall, MarketQuestions.NAME_ROOM), 34, 40, Art.CREAM);
         rent(art, state.rent, state.rent.before + state.time);
         art.cover("purse", "purse", 8, 54).put("wallet", 13, 56);

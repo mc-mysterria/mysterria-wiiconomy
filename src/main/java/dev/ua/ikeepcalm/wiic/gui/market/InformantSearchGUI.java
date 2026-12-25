@@ -9,6 +9,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import xyz.xenondevs.invui.gui.Gui;
 import xyz.xenondevs.invui.item.Item;
 import xyz.xenondevs.invui.window.Window;
@@ -43,8 +44,11 @@ public class InformantSearchGUI {
     }
 
     public void open(Player player) {
+        Inventory from = MarketMenus.here(player);
         services.db().submitThenMain(ListingDao::coiIndex,
-                index -> render(player, index),
+                index -> {
+                    if (!MarketMenus.left(player, from)) render(player, index);
+                },
                 error -> player.sendMessage(MM.deserialize(services.config().message("market-error",
                         "<red>The market ledgers are in disarray. Try again later."))));
     }
