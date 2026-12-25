@@ -1,0 +1,94 @@
+# The windows: painted in the title
+
+A player window is one board glyph, then overlay glyphs, words and numbers in line fonts, then the window's name, all
+written into its title. Buttons are invisible items on the slots under the painting; the player's own bag stays visible
+below. mysterria-raids and mysterria-orders work the same way. New text is English only.
+
+Drawn this way so far: the vault. Its picture and the question window of both markets (`Dialog`) match the approved
+pictures; the markets' own windows still use the old boards of `tools/gui/boards.py`.
+
+| Piece | Where |
+|---|---|
+| Drawing primitives; board, plates, buttons, words | `tools/gui/pixels.py`, `leather.py` |
+| The approved symbols, one picture each | `tools/gui/pictures/` |
+| One module per window; `win_common.py` holds what several windows print | `tools/gui/win_<name>.py` |
+| Writer of the pack and the data files | `tools/gui/art.py` (`kit.py`) |
+| Measures the plugin reads (generated) | `src/main/resources/gui/art/<name>.txt`, `gui/widths.txt` |
+| Pack (generated, in mysterria-resources) | `glyphs/wiic_<name>.yml`, `pack/assets/wiic/textures/gui/win/<name>/`, `font/y<N>.json`, `font/b<N>.json` |
+| Title writer, the markets' question, window base | `gui/window/Art.java`, `Dialog.java`, `Menu.java` |
+| Picture of one window (needs no server), its buttons | `gui/VaultArt.java`, `gui/VaultGUI.java` |
+| Tests, picture check | `test/.../gui/window/ArtTest.java` and one `<Name>ArtTest` per window, `tools/gui/check.py` |
+
+## Commands
+
+```bash
+export MC_CLIENT_JAR=/path/to/client.jar                                   # the game's letters
+python tools/gui/art.py --pack ../mysterria-resources/pack [name ...]      # no name = every window; needs Pillow
+sh ./gradlew test                                                          # also writes build/gui-titles/<name>.json
+python tools/gui/check.py /path/to/approved [name ...] --pack ../mysterria-resources/pack [--bare]
+```
+
+`--pack` defaults to `$WIIC_PACK`, then `../mysterria-resources/pack`. The art script gives the same bytes for the same
+input. The picture check draws the titles the Java code built from the pack files and compares them with `<state>.png`
+(3x) pixel by pixel, without the slots of real items and the bag; with `--bare` against pictures drawn without items,
+every pixel. A difference is written to `build/gui-check/<state>.png` as approved | drawn | difference.
+
+## Adding a window
+
+1. **`win_<name>.py`** with `window() -> kit.Window(name)`; `win_vault.py` is the model. `kit.BLOCKS` already holds
+   the names shop, family, goods, quantity, browse, dealer and stall; another name goes to its end.
+   - The bronze boards `bronze_2` to `bronze_6` are in the common sheet; nothing to do for them.
+   - `w.part(name, picture, y, ...)`: an overlay and every y it may stand at; x is free. Make it with
+     `leather.plate(w, h)` (facts), `leather.button(w, h, face=, state=)` (`on`, `off`, `held`; faces `leather.GO` and
+     `STOP`), `leather.pic(symbol)`, then `leather.centred`/`words`/`middle` on it and `leather.cut`. Words that never
+     change are painted into the part.
+   - `w.words(y, ...)`: the y of every printed line (top of the capitals), `w.plain` for words without a shadow, `w.big`
+     for a number at twice the size.
+   - Coins, purse, price tag, clock, padlock and the one-row Back are in `win_common.py` at the heights the approved
+     market pictures need. For another height register the same picture in your own module: Java looks there first. Do not
+     edit `win_common.py` or `win_dialog.py` on two branches at once.
+2. Run `art.py <name>`.
+3. **`<Name>Art.java`**, no Bukkit in it. `new Art("<name>", "bronze_5")`, draw in painting order, `title(text)` last.
+   - `cover(key, part, x, y)` draws a button or reading and gives `key` every slot its picture touches, so nothing painted
+     is dead; `area(key, column, row, columns, rows)` does it for a block that is not one part; `put` only draws.
+   - `text`, `centred`, `plain`, `big`, `price(coppets, x, y, colour, gap)` with `priceWidth`; `cut` shortens a name.
+   - `item(slot)` for every real item that shows.
+   - A purchase, rent or give-up question is a `Dialog`: `new Dialog("x 64", true).terms(Term.price(768, Art.CREAM))
+     .purse(balance, null, null).buttons("pay", "cancel").title("Confirm Purchase")`.
+4. **`<Name>ArtTest`** extends `ArtTest`: `check("<name>", pictured, more)` with the states named after the approved
+   pictures, and further states until every glyph is used and the longest numbers are in.
+5. **The window**: `Menu menu = new Menu(player, art, plainTitle)`, then `button`, `locked`, `reading` with
+   `art.slots(key)` and `Menu.tip(material, name, lore...)`, `item(slot, stack, action)`, `menu.open()`. `material` is what
+   a Bedrock player or a server without Nexo sees. Tips are MiniMessage: escape what players typed. In a `Dialog` set
+   the reading `goods` first, then the item on `Dialog.GOODS`.
+
+What `Menu` does for you: invisible items, tooltip style, no italics, the plain chest, a click sound, left and right
+clicks only, on the next tick, none in the first 300 ms, the unchanged-title guard of `redraw`, and `everySecond`, which
+ends when the window closes, the player quits or the plugin stops.
+
+What the click still does:
+
+- Check everything again (price, balance, limit, stock, the stack in the bag). `Menu.refuse(player, reason)` for a no;
+  a button painted locked is `menu.locked`, or a normal `button` when the server's own refusal already says why.
+- `menu.finish()` before it moves money or opens another window: no second click counts, and closing the window no longer
+  runs `onClose`.
+- Come back from anything slow only if `Menu.current(player)` is still the window from the click (`VaultGUI.ifStillIn`).
+
+## The vault
+
+- The bag is read when the window opens. A click takes only the stack that was shown: `changed` compares the slot,
+  `takeFromBag` asks for the full amount again after the confirmation.
+- Taking out, putting in and selling still ask in `ActionGUI` and `SellingGUI`, which keep their old boards.
+- The leather follows the wallet theme, read from the `vault-title` of the theme in `config.yml` (its `golden_vault`,
+  `black_vault` or `bronze_vault`). The section `vault-gui` is no longer read.
+
+## Rules
+
+- **The pack goes live before the jar.** Glyphs, textures and items the running jar uses stay as they are.
+- A glyph's height on the screen is baked into it: one glyph per y. Characters come from a block per window
+  (`kit.BLOCKS`, U+4800 on, 144 each) and an existing entry keeps its character. The script refuses an id or character that
+  another file in `glyphs/` holds.
+- A `y<N>.json` font is shared by every window with a line at that y; both branches of two windows write the same bytes.
+
+Old art, to delete once the new jar runs everywhere: the glyphs `golden_vault`, `bronze_vault` and `black_vault` in
+`glyphs/wallet.yml` with their textures. The words stay in `config.yml` as the names of the themes.
