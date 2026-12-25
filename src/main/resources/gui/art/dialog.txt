@@ -1,0 +1,29 @@
+part buy 70 35 70 72
+part buy_off 70 35 70 72
+part cancel 70 35 70 54,72
+part cancel_narrow 52 35 52 72
+part chest 14 10 14 57
+part coins_narrow 52 35 52 72
+part coins_off_narrow 52 35 52 72
+part give_up 70 35 70 54
+part goods 52 34 52 18
+part horn 14 10 14 57
+part pay 70 35 70 72
+part pay_off 70 35 70 72
+part purse 160 16 160 54
+part rent 70 35 70 72
+part rent_off 70 35 70 72
+part shard 7 10 7 37,57
+part shards_narrow 52 35 52 72
+part shards_off_narrow 52 35 52 72
+part terms 106 34 106 18
+part warn 13 11 13 22
+line 24
+line 25
+line 31
+line 32
+line 39
+line 40
+line 41
+line 59
+line 60

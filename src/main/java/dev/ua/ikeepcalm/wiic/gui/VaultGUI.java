@@ -70,8 +70,9 @@ public class VaultGUI {
             else if (priceAppraiser.appraise(contents[i]) > 0) sellables.add(i);
         }
 
+        VaultArt.Coins state = coinState(player);
         long[] wallet = {data.getVerlDors(), data.getLicks(), data.getCoppets()};
-        VaultArt vault = new VaultArt(new VaultArt.State(theme(player), wallet, coins.size(), sellables.size(), coinState(player)));
+        VaultArt vault = new VaultArt(new VaultArt.State(theme(player), wallet, coins.size(), sellables.size(), state));
         Art art = vault.art;
         Menu menu = new Menu(player, art, VaultArt.TITLE);
         menu.onClose(() -> Bukkit.getScheduler().runTaskLater(WIIC.INSTANCE, onClose, 5L));
@@ -85,11 +86,12 @@ public class VaultGUI {
                 continue;
             }
             menu.button(art.slots(metal), Menu.tip(CoinUtil.getCoin(metal, Math.min(count, 64)), NAMES[i], "In your wallet: <#fff9e6>" + count,
-                    "Click to take them out"), () -> takeOut(menu, player, metal, count, onClose));
+                    state == VaultArt.Coins.ON ? "Click to take them out" : "You cannot take them out now"), () -> takeOut(menu, player, metal, count, onClose));
         }
 
         if (!coins.isEmpty()) {
-            menu.reading(art.slots("put_in"), Menu.tip(Material.HOPPER, "Coins in your bag", "Click a stack to put it in your wallet"));
+            menu.reading(art.slots("put_in"), Menu.tip(Material.HOPPER, "Coins in your bag",
+                    state == VaultArt.Coins.OFF ? "You cannot put them in now" : "Click a stack to put it in your wallet"));
             more(menu, art, "put_in_more", coins.size() - vault.coinSlots.length);
         }
         if (!sellables.isEmpty()) {

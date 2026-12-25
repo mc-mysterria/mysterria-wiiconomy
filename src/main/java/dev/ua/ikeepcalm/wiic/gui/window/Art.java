@@ -95,6 +95,13 @@ public class Art {
         return this;
     }
 
+    /** Width and height of a part's drawing. */
+    public int[] size(String part) {
+        ArtSheet.Part found = sheet.parts.getOrDefault(part, ArtSheet.of(SHARED).parts.get(part));
+        if (found == null) throw new IllegalArgumentException(window + " has no part " + part);
+        return new int[]{found.width, found.height};
+    }
+
     private static int column(int x) {
         return Math.floorDiv(x - 7, 18);
     }
