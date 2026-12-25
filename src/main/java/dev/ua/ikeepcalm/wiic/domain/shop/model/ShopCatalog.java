@@ -6,6 +6,7 @@ import org.bukkit.Material;
 import org.bukkit.Tag;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -208,7 +209,7 @@ public class ShopCatalog {
         this.entriesByMaterial = Map.copyOf(byMaterial);
         this.byCategory = Map.copyOf(categoryMap);
         this.byCategoryAndFamily = categoryFamilyMap.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, e -> Map.copyOf(e.getValue())));
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> Collections.unmodifiableMap(e.getValue())));
 
         List<Pattern> shardExcludes = shopConfig.shardExcludePatterns();
         this.shardMaterials = byMaterial.keySet().stream()
