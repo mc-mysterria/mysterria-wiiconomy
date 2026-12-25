@@ -1,0 +1,13 @@
+part close 16 35 16 90
+part color 34 35 34 18
+part decoration 34 35 34 54
+part index 52 34 52 90
+part misc 34 35 34 54
+part nature 34 35 34 18
+part nether_end 34 35 34 54
+part purse 88 34 88 90
+part search 34 35 34 54
+part stone 34 35 34 18
+part wood 34 35 34 18
+line 112
+line 113

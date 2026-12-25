@@ -1,0 +1,33 @@
+part back 16 17 16 108
+part continue 52 17 52 108
+part minus_1 51 17 51 18
+part minus_1_off 51 17 51 18
+part minus_64 51 17 51 54
+part minus_64_off 51 17 51 54
+part minus_8 51 17 51 36
+part minus_8_off 51 17 51 36
+part pick 56 52 56 18
+part plus_1 51 17 51 18
+part plus_1_off 51 17 51 18
+part plus_64 51 17 51 54
+part plus_64_off 51 17 51 54
+part plus_8 51 17 51 36
+part plus_8_off 51 17 51 36
+part preset_1 52 17 52 72
+part preset_16 52 17 52 72
+part preset_16_held 52 17 52 72
+part preset_1_held 52 17 52 72
+part preset_320 52 17 52 90
+part preset_320_held 52 17 52 90
+part preset_64 52 17 52 72
+part preset_640 52 17 52 90
+part preset_640_held 52 17 52 90
+part preset_64_held 52 17 52 72
+part total 90 16 90 108
+part total_poor 90 16 90 108
+part type 52 17 52 90
+line 59
+line 60
+line 113
+line 114
+big 36

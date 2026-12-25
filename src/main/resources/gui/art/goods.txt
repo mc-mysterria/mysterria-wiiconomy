@@ -1,0 +1,19 @@
+part back_narrow 16 35 16 54,90
+part back_wide 34 35 34 54,90
+part next 16 35 16 54,90
+part next_off 16 35 16 54,90
+part previous 16 35 16 54,90
+part previous_off 16 35 16 54,90
+part purse_narrow 106 34 106 54,90
+part purse_wide 124 34 124 54,90
+part shelf 164 36 164 17,53
+line 42
+line 60
+line 61
+line 76
+line 77
+line 78
+line 96
+line 97
+line 112
+line 113

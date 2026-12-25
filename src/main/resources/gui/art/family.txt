@@ -1,0 +1,10 @@
+part purse 124 16 124 36,54,72
+part tray_1 164 18 164 17
+part tray_2 164 36 164 17
+part tray_3 164 54 164 17
+line 41
+line 42
+line 59
+line 60
+line 77
+line 78
