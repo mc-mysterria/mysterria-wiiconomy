@@ -4,8 +4,8 @@ A player window is one board glyph, then overlay glyphs, words and numbers in li
 written into its title. Buttons are invisible items on the slots under the painting; the player's own bag stays visible
 below. mysterria-raids and mysterria-orders work the same way. New text is English only.
 
-Drawn this way so far: the vault. Its picture and the question window of both markets (`Dialog`) match the approved
-pictures; the markets' own windows still use the old boards of `tools/gui/boards.py`.
+Drawn this way so far: the vault, the Builders' Market and the question window of both markets (`Dialog`). Every other
+window still uses the old boards of `tools/gui/boards.py`.
 
 | Piece | Where |
 |---|---|
@@ -73,6 +73,20 @@ What the click still does:
 - `menu.finish()` before it moves money or opens another window: no second click counts, and closing the window no longer
   runs `onClose`.
 - Come back from anything slow only if `Menu.current(player)` is still the window from the click (`VaultGUI.ifStillIn`).
+
+## The Builders' Market
+
+- `gui/shop/ShopArt.java` draws all of it from the sheets shop, family, goods and quantity, and the question from `Dialog`.
+  The texts are in the code: `shop.yml` keeps prices, limits, messages and the title of the search; its sections
+  `shop-gui`, `family-gui`, `items-gui`, `quantity-gui` and `confirm-gui` are no longer read.
+- `ShopVisit` carries the player and the balance the windows show. It is read when the shop opens, before the question to
+  pay and after a purchase, off the main thread; `PurchaseService` never trusts it.
+- The quantity changes in the open window (`Menu.redraw`), so fast clicks on + and - all count.
+- A locked way to pay looks again when clicked: a player who got the money meanwhile is asked anew.
+- A balance too long for its plate loses its smallest coins (`ShopArt.fit`), its tooltip has all of it. What a purchase
+  costs is never rounded.
+- The two anvils (search, "Type") are the game's own window and were not redrawn. Closing the search leads back to the
+  categories; closing any other window of the shop ends the visit.
 
 ## The vault
 
