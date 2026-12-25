@@ -54,7 +54,7 @@ class DealerArt {
         art.cover(key(row), sold ? "offer_off" : "offer", 8, y - 5).item(goods(row));
         art.price(offer.price, 52, y, sold ? Art.DIM : Art.CREAM);
         String words = sold ? "Sold out" : offer.stock + " left";
-        if (Art.visible(words) > 104 - Art.priceWidth(offer.price)) words = sold ? "Gone" : "x" + offer.stock;
+        if (Art.visible(words) > 98 - Art.priceWidth(offer.price)) words = sold ? "Gone" : "x" + offer.stock;
         art.text(words, 160 - Art.visible(words), y, sold ? Art.BAD : Art.CREAM);
     }
 
