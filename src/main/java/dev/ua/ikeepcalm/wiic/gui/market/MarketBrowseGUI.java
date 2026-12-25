@@ -92,13 +92,13 @@ public class MarketBrowseGUI {
         int until = skipped + PAGE_SIZE + 1;
         services.db().submitThenMain(conn -> {
             if (filter.query() != null) {
-                return after(skipped, ListingDao.search(conn, filter.query(), until));
+                return after(skipped, ListingDao.search(conn, filter.query(), sort, until));
             }
             if (filter.pathway() != null) {
-                return after(skipped, ListingDao.searchByPathway(conn, filter.pathway(), filter.sequence(), until));
+                return after(skipped, ListingDao.searchByPathway(conn, filter.pathway(), filter.sequence(), sort, until));
             }
             if (filter.coiUnaligned()) {
-                return after(skipped, ListingDao.searchUnalignedCoi(conn, until));
+                return after(skipped, ListingDao.searchUnalignedCoi(conn, sort, until));
             }
             return ListingDao.browse(conn, filter.category(), null, filter.plotId(), sort, PAGE_SIZE + 1, skipped);
         }, listings -> {
@@ -139,8 +139,10 @@ public class MarketBrowseGUI {
         if (onBack != null) menu.button(art.slots("back"), Menu.tip(Material.ARROW, "Back"), onBack);
         menu.button(art.slots("search"), Menu.tip(Material.COMPASS, "Search", "Find an offer by its name"),
                 () -> openSearch(player, filter, sort));
-        menu.button(art.slots("sort"), Menu.tip(Material.HOPPER, cheapest ? "Cheapest first" : "Newest first",
-                cheapest ? "Click for the newest first" : "Click for the cheapest first"),
+        boolean pathway = filter.pathway() != null;
+        menu.button(art.slots("sort"), Menu.tip(Material.HOPPER,
+                cheapest ? "Cheapest first" : pathway ? "Lowest sequence first" : "Newest first",
+                "Click for the " + (!cheapest ? "cheapest" : pathway ? "lowest sequence" : "newest") + " first"),
                 () -> open(player, filter, cheapest ? ListingDao.Sort.NEWEST : ListingDao.Sort.CHEAPEST, 0));
         if (art.shows("previous")) {
             String here = "You are on page " + (page + 1);

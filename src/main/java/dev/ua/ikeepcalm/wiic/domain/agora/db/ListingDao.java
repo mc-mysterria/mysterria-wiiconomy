@@ -169,8 +169,7 @@ public class ListingDao {
         if (category != null) { sql.append(" AND category = ?"); params.add(category); }
         if (coiOnly != null && coiOnly) sql.append(" AND is_coi_item = 1");
         if (plotId != null) { sql.append(" AND plot_id = ?"); params.add(plotId); }
-        sql.append(sort == Sort.CHEAPEST ? " ORDER BY price ASC, created_at DESC" : " ORDER BY created_at DESC");
-        sql.append(" LIMIT ? OFFSET ?");
+        sql.append(orderBy(sort, "created_at DESC")).append(" LIMIT ? OFFSET ?");
         params.add(limit);
         params.add(offset);
         try (PreparedStatement ps = prepare(c, sql.toString(), params)) {
@@ -178,12 +177,16 @@ public class ListingDao {
         }
     }
 
+    private static String orderBy(Sort sort, String newest) {
+        return " ORDER BY " + (sort == Sort.CHEAPEST ? "price ASC, created_at DESC" : newest);
+    }
+
     /**
      * Name/material search. {@code %} and {@code _} are LIKE wildcards, so a player typing
      * "diamond_sword" must have the underscore escaped rather than stripped — the material
      * column is full of them.
      */
-    public static List<Listing> search(Connection c, String query, int limit) throws SQLException {
+    public static List<Listing> search(Connection c, String query, Sort sort, int limit) throws SQLException {
         String escaped = query.toLowerCase()
                 .replace("\\", "\\\\")
                 .replace("%", "\\%")
@@ -194,8 +197,8 @@ public class ListingDao {
         String materialLike = "%" + escaped.replace(' ', '_') + "%";
         try (PreparedStatement ps = c.prepareStatement("""
                 SELECT * FROM listings WHERE state = 'ACTIVE'
-                AND (LOWER(display_name) LIKE ? ESCAPE '\\' OR LOWER(material) LIKE ? ESCAPE '\\')
-                ORDER BY created_at DESC LIMIT ?""")) {
+                AND (LOWER(display_name) LIKE ? ESCAPE '\\' OR LOWER(material) LIKE ? ESCAPE '\\')"""
+                + orderBy(sort, "created_at DESC") + " LIMIT ?")) {
             ps.setString(1, nameLike);
             ps.setString(2, materialLike);
             ps.setInt(3, limit);
@@ -203,13 +206,14 @@ public class ListingDao {
         }
     }
 
-    public static List<Listing> searchByPathway(Connection c, String pathway, @Nullable Integer sequence, int limit) throws SQLException {
+    public static List<Listing> searchByPathway(Connection c, String pathway, @Nullable Integer sequence,
+                                                Sort sort, int limit) throws SQLException {
         StringBuilder sql = new StringBuilder(
                 "SELECT * FROM listings WHERE state = 'ACTIVE' AND is_coi_item = 1 AND coi_pathway = ?");
         List<Object> params = new ArrayList<>();
         params.add(pathway);
         if (sequence != null) { sql.append(" AND coi_sequence = ?"); params.add(sequence); }
-        sql.append(" ORDER BY coi_sequence ASC, created_at DESC LIMIT ?");
+        sql.append(orderBy(sort, "coi_sequence ASC, created_at DESC")).append(" LIMIT ?");
         params.add(limit);
         try (PreparedStatement ps = prepare(c, sql.toString(), params)) {
             return mapAll(ps);
@@ -250,11 +254,11 @@ public class ListingDao {
     }
 
     /** Beyonder goods with no pathway of their own — ingredients. */
-    public static List<Listing> searchUnalignedCoi(Connection c, int limit) throws SQLException {
+    public static List<Listing> searchUnalignedCoi(Connection c, Sort sort, int limit) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("""
                 SELECT * FROM listings
-                WHERE state = 'ACTIVE' AND is_coi_item = 1 AND coi_pathway IS NULL
-                ORDER BY created_at DESC LIMIT ?""")) {
+                WHERE state = 'ACTIVE' AND is_coi_item = 1 AND coi_pathway IS NULL"""
+                + orderBy(sort, "created_at DESC") + " LIMIT ?")) {
             ps.setInt(1, limit);
             return mapAll(ps);
         }
