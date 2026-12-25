@@ -287,7 +287,7 @@ public class EntranceService {
         MarketEntryEvent entryEvent = MarketEntryEvent.fire(player, entrance);
         if (entryEvent.isCancelled()) {
             if (entryEvent.getDenyMessage() != null) {
-                player.sendMessage(ChatUtil.line(ChatUtil.MARKET, "<#FF8080>").append(entryEvent.getDenyMessage()));
+                player.sendMessage(ChatUtil.line(ChatUtil.MARKET, "<#FF8080>").append(entryEvent.getDenyMessage().colorIfAbsent(ChatUtil.REFUSAL)));
             }
             return;
         }

@@ -53,7 +53,7 @@ public class AlertService {
         }
 
         if (plugin.getConfig().getBoolean("ledger.alerts.in-game", true) && plugin.isEnabled()) {
-            Component component = ChatUtil.line(ChatUtil.LEDGER, "<#FF8080>").append(Component.text(text));
+            Component component = ChatUtil.line(ChatUtil.LEDGER, "<#FF8080>").append(Component.text(text, ChatUtil.REFUSAL));
             try {
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     for (Player player : Bukkit.getOnlinePlayers()) {

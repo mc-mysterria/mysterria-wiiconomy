@@ -1,6 +1,7 @@
 package dev.ua.ikeepcalm.wiic.utils;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -12,6 +13,9 @@ public class ChatUtil {
     public static final String QUARTERMASTER = "Quartermaster";
     public static final String WALLET = "Wallet";
     public static final String LEDGER = "Ledger";
+
+    /** For a refusal that is appended to its label as a component. */
+    public static final TextColor REFUSAL = TextColor.color(0xFF8080);
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final String ICON = "<white><glyph:mysterria_chat_";
