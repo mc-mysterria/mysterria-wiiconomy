@@ -5,6 +5,7 @@ import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
 import dev.ua.ikeepcalm.wiic.gui.WalletGUI;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
@@ -244,7 +245,7 @@ public class WalletListener implements Listener {
                     soldItemsManager
             ).open(player, balance, () -> WalletGUI.playersWithOpenWallets.remove(player)));
         } else {
-            player.sendMessage("Not initialized!");
+            ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Your wallet cannot be opened right now. Try again later.");
             WalletGUI.playersWithOpenWallets.remove(player);
         }
     }

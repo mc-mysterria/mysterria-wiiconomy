@@ -3,6 +3,7 @@ package dev.ua.ikeepcalm.wiic.gui.shop;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -47,7 +48,7 @@ class ShopSearchGUI {
                             String query = latest[0];
                             List<ShopEntry> results = services.catalog().search(query);
                             if (results.isEmpty()) {
-                                player.sendMessage(MM.deserialize(services.config().message("no-results", "<red>No matching blocks found.")));
+                                ChatUtil.send(player, ChatUtil.QUARTERMASTER, services.config().message("no-results", "<red>No matching blocks found."));
                                 return;
                             }
                             Menu.click(player);

@@ -1,6 +1,7 @@
 package dev.ua.ikeepcalm.wiic.gui.window;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -89,15 +90,15 @@ public class Menu {
     }
 
     /** A page key; {@code end} is why there is no such page, or null. */
-    public void turn(int[] slots, String name, String lore, String end, Runnable action) {
+    public void turn(String label, int[] slots, String name, String lore, String end, Runnable action) {
         ItemStack tip = tip(end == null ? Material.ARROW : Material.GRAY_DYE, name, lore);
         if (end == null) button(slots, tip, action);
-        else locked(slots, tip, end);
+        else locked(label, slots, tip, end);
     }
 
     /** A button painted locked: the click says why. */
-    public void locked(int[] slots, ItemStack tip, String reason) {
-        cover(slots, tip, () -> refuse(player, reason));
+    public void locked(String label, int[] slots, ItemStack tip, String reason) {
+        cover(slots, tip, () -> refuse(player, label, reason));
     }
 
     /** A painted fact with a tooltip. */
@@ -168,9 +169,9 @@ public class Menu {
         player.playSound(player, Sound.UI_BUTTON_CLICK, 0.5f, 1f);
     }
 
-    public static void refuse(Player player, String reason) {
+    public static void refuse(Player player, String label, String reason) {
         player.playSound(player, Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);
-        player.sendMessage(MM.deserialize("<red>" + reason));
+        ChatUtil.send(player, label, reason.startsWith("<") ? reason : "<#FF8080>" + reason);
     }
 
     private void leave() {

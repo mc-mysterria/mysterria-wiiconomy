@@ -6,7 +6,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketFeedback;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.EntranceDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.MarketDatabase;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketBounds;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -54,8 +54,6 @@ public class ContainmentService {
 
     /** Moves in and out of the market freely. Implied by {@code wiic.market.admin}. */
     public static final String BYPASS_PERMISSION = "wiic.market.bypass";
-
-    private static final MiniMessage MM = MiniMessage.miniMessage();
 
     /**
      * How long a sanction stays good for. Generous compared to the microseconds between
@@ -319,8 +317,8 @@ public class ContainmentService {
         admitted.remove(player.getUniqueId());
         sanction(player);
         player.teleportAsync(spawn);
-        player.sendMessage(MM.deserialize(config.message("containment-expelled",
-                "<dark_gray><i>The passage rejects you, and the daylight takes you back.</i>")));
+        ChatUtil.send(player, ChatUtil.MARKET, config.message("containment-expelled",
+                "<dark_gray><i>The passage rejects you, and the daylight takes you back.</i>"));
     }
 
     /**
@@ -368,7 +366,7 @@ public class ContainmentService {
         Long last = refusedAt.get(player.getUniqueId());
         if (last != null && now - last < config.containmentMessageCooldownMs()) return;
         refusedAt.put(player.getUniqueId(), now);
-        player.sendMessage(MM.deserialize(config.message(key, def)));
+        ChatUtil.send(player, ChatUtil.MARKET, config.message(key, def));
         feedback.refused(player);
     }
 }

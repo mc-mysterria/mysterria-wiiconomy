@@ -3,6 +3,7 @@ package dev.ua.ikeepcalm.wiic.gui.market;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -107,15 +108,15 @@ public class StashGUI {
         var config = services.config();
         if (delivered > 0) {
             services.feedback().parcelHandedOver(player);
-            player.sendMessage(MM.deserialize(config.message("stash-claimed",
-                    "<green>The keeper hands over %count% parcel(s).").replace("%count%", String.valueOf(delivered))));
+            ChatUtil.send(player, ChatUtil.MARKET, config.message("stash-claimed",
+                    "<green>The keeper hands over %count% parcel(s).").replace("%count%", String.valueOf(delivered)));
         } else {
-            player.sendMessage(MM.deserialize(config.message("stash-nothing",
-                    "<gray>Nothing could be handed over — check your inventory space.")));
+            ChatUtil.send(player, ChatUtil.MARKET, config.message("stash-nothing",
+                    "<gray>Nothing could be handed over — check your inventory space."));
         }
         if (remaining > 0) {
-            player.sendMessage(MM.deserialize(config.message("stash-remaining",
-                    "<gray>%count% parcel(s) remain in your stash.").replace("%count%", String.valueOf(remaining))));
+            ChatUtil.send(player, ChatUtil.MARKET, config.message("stash-remaining",
+                    "<gray>%count% parcel(s) remain in your stash.").replace("%count%", String.valueOf(remaining)));
         }
         open(player);
     }

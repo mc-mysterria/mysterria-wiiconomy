@@ -6,9 +6,9 @@ import dev.ua.ikeepcalm.wiic.domain.shop.service.PurchaseService;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.ShardUtil;
 import lombok.RequiredArgsConstructor;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -28,8 +28,6 @@ import static dev.ua.ikeepcalm.wiic.utils.CoinUtil.priceText;
 @RequiredArgsConstructor
 class PurchaseConfirmGUI {
 
-    private static final MiniMessage MM = MiniMessage.miniMessage();
-
     private final ShopVisit visit;
     private final ShopEntry entry;
     private final int amount;
@@ -40,7 +38,7 @@ class PurchaseConfirmGUI {
         ShopConfig config = visit.services.config();
         long unitPrice = visit.services.pricing().unitPrice(entry.material());
         if (unitPrice < 0) {
-            player.sendMessage(MM.deserialize(config.message("purchase-failed", "<red>Purchase failed — please contact an administrator.")));
+            ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("purchase-failed", "<red>Purchase failed — please contact an administrator."));
             onBack.run();
             return;
         }
@@ -97,7 +95,7 @@ class PurchaseConfirmGUI {
     /** A click on a locked way to pay: asks anew if the player can afford it by now, else says why not. */
     private void lookAgain(Menu menu, boolean enough, String refusal) {
         if (!enough) {
-            Menu.refuse(visit.player, refusal);
+            Menu.refuse(visit.player, ChatUtil.QUARTERMASTER, refusal);
             return;
         }
         menu.finish();
@@ -116,20 +114,20 @@ class PurchaseConfirmGUI {
                         .replace("%amount%", String.valueOf(amount))
                         .replace("%item%", entry.displayName())
                         .replace("%total%", paidInShards ? String.valueOf(outcome.chargedTotal()) : priceText(outcome.chargedTotal()));
-                player.sendMessage(MM.deserialize(msg));
+                ChatUtil.send(player, ChatUtil.QUARTERMASTER, msg);
                 if (outcome.droppedStacks() > 0) {
-                    player.sendMessage(MM.deserialize(config.message("inventory-full-drop",
-                            "<yellow>Your inventory couldn't hold everything — the rest was dropped at your feet.")));
+                    ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("inventory-full-drop",
+                            "<yellow>Your inventory couldn't hold everything — the rest was dropped at your feet."));
                 }
             }
-            case ALREADY_IN_PROGRESS -> player.sendMessage(MM.deserialize(config.message("in-progress", "<red>Please finish or cancel your current purchase first.")));
-            case COOLDOWN -> player.sendMessage(MM.deserialize(config.message("cooldown", "<red>Please wait a moment before purchasing again.")));
-            case PRICE_CHANGED -> player.sendMessage(MM.deserialize(config.message("price-changed", "<red>The price changed while you were confirming — please try again.")));
-            case INSUFFICIENT_FUNDS -> player.sendMessage(MM.deserialize(config.message("insufficient-funds", "<red>You don't have enough money for this purchase.")));
-            case INSUFFICIENT_SHARDS -> player.sendMessage(MM.deserialize(config.message("insufficient-shards", "<red>You do not carry enough Energy Shards for this purchase.")));
+            case ALREADY_IN_PROGRESS -> ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("in-progress", "<red>Please finish or cancel your current purchase first."));
+            case COOLDOWN -> ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("cooldown", "<red>Please wait a moment before purchasing again."));
+            case PRICE_CHANGED -> ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("price-changed", "<red>The price changed while you were confirming — please try again."));
+            case INSUFFICIENT_FUNDS -> ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("insufficient-funds", "<red>You don't have enough money for this purchase."));
+            case INSUFFICIENT_SHARDS -> ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("insufficient-shards", "<red>You do not carry enough Energy Shards for this purchase."));
             case PLAYER_OFFLINE -> { /* player already left — refund is logged, nothing to show them */ }
             case NOT_PURCHASABLE, INVALID_AMOUNT, WITHDRAW_FAILED ->
-                    player.sendMessage(MM.deserialize(config.message("purchase-failed", "<red>Purchase failed — please contact an administrator.")));
+                    ChatUtil.send(player, ChatUtil.QUARTERMASTER, config.message("purchase-failed", "<red>Purchase failed — please contact an administrator."));
         }
         visit.refresh(from, onBack);
     }

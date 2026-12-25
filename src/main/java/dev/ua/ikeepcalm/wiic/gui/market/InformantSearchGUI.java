@@ -4,8 +4,8 @@ import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.ListingDao;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -34,7 +34,6 @@ import java.util.Map;
  */
 public class InformantSearchGUI {
 
-    private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final int CONTENT_START = 9;
 
     private final MarketServices services;
@@ -49,8 +48,8 @@ public class InformantSearchGUI {
                 index -> {
                     if (!Menu.left(player, from)) render(player, index);
                 },
-                error -> player.sendMessage(MM.deserialize(services.config().message("market-error",
-                        "<red>The market ledgers are in disarray. Try again later."))));
+                error -> ChatUtil.send(player, ChatUtil.MARKET, services.config().message("market-error",
+                        "<red>The market ledgers are in disarray. Try again later.")));
     }
 
     private void render(Player player, ListingDao.CoiIndex index) {

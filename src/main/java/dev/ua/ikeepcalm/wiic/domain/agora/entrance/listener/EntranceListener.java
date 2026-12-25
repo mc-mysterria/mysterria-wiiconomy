@@ -6,7 +6,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketFeedback;
 import dev.ua.ikeepcalm.wiic.domain.agora.entrance.model.EntranceItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.entrance.service.EntranceService;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketEntrance;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -29,8 +29,6 @@ import java.util.List;
  * market's exit door, and (de)registering on door break.
  */
 public class EntranceListener implements Listener {
-
-    private static final MiniMessage MM = MiniMessage.miniMessage();
 
     private final MarketConfig config;
     private final EntranceService entrances;
@@ -72,7 +70,7 @@ public class EntranceListener implements Listener {
                                     + " but no entrance item remained to consume");
                         }
                         feedback.entranceForged(player, block.getRelative(BlockFace.UP).getLocation());
-                        player.sendMessage(MM.deserialize(config.message("entrance-placed", "<dark_purple>The wall shivers... a hidden door now serves this land.")));
+                        ChatUtil.send(player, ChatUtil.MARKET, config.message("entrance-placed", "<dark_purple>The wall shivers... a hidden door now serves this land."));
                     }
                     case NO_LANDS ->
                             send(player, "entrance-no-lands", "<red>Secret entrances require the Lands plugin.");
@@ -245,6 +243,6 @@ public class EntranceListener implements Listener {
     }
 
     private void send(Player player, String key, String def) {
-        player.sendMessage(MM.deserialize(config.message(key, def)));
+        ChatUtil.send(player, ChatUtil.MARKET, config.message(key, def));
     }
 }

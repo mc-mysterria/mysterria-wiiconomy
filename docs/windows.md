@@ -71,7 +71,7 @@ that moves money or gives something up: one click only, and none before `confirm
 
 What the click still does:
 
-- Check everything again (price, balance, limit, stock, the stack in the bag). `Menu.refuse(player, reason)` for a no;
+- Check everything again (price, balance, limit, stock, the stack in the bag). `Menu.refuse(player, label, reason)` for a no;
   a button painted locked is `menu.locked`, or a normal `button` when the server's own refusal already says why.
 - `menu.finish()` before it opens another window (`decide` has done it): no second click counts, and closing the window no
   longer runs `onClose`.

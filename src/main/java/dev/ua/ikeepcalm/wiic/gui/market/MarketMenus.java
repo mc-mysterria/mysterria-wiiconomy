@@ -3,6 +3,7 @@ package dev.ua.ikeepcalm.wiic.gui.market;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -33,7 +34,7 @@ class MarketMenus {
 
     /** Nothing can be read: says so and closes the window, whose buttons may have been spent on the way here. */
     static void disarray(MarketServices services, Player player) {
-        Menu.refuse(player, services.config().message("market-error",
+        Menu.refuse(player, ChatUtil.MARKET, services.config().message("market-error",
                 "<red>The market ledgers are in disarray. Try again later."));
         player.closeInventory();
     }

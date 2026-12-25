@@ -12,7 +12,7 @@ import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.*;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -34,7 +34,6 @@ import java.util.List;
  */
 public class VaultGUI {
 
-    private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final String[] NAMES = {"Verl Dors", "Licks", "Coppets"};    // in the order of VaultArt.METALS
     private static final String GONE = "That stack is no longer in your bag.";
     private static final int STORAGE = 36;                                      // armour and off-hand slots follow
@@ -81,7 +80,7 @@ public class VaultGUI {
             String metal = VaultArt.METALS[i];
             int count = (int) wallet[i];
             if (count <= 0) {
-                menu.locked(art.slots(metal), Menu.tip(CoinUtil.getCoin(metal, 1), NAMES[i], "None in your wallet"),
+                menu.locked(ChatUtil.WALLET, art.slots(metal), Menu.tip(CoinUtil.getCoin(metal, 1), NAMES[i], "None in your wallet"),
                         "You have no " + NAMES[i] + " in your wallet.");
                 continue;
             }
@@ -150,7 +149,7 @@ public class VaultGUI {
     private void takeOut(Menu menu, Player player, String metal, int count, Runnable onClose) {
         if (refusesCoins(player, true)) return;
         if (player.getInventory().firstEmpty() == -1) {
-            Menu.refuse(player, "Your inventory is full!");
+            Menu.refuse(player, ChatUtil.WALLET, "Your inventory is full!");
             return;
         }
         menu.finish();
@@ -205,7 +204,7 @@ public class VaultGUI {
 
     private void appraise(Menu menu, Player player, int slot, ItemStack stack, Runnable onClose) {
         if (!player.getInventory().getItemInOffHand().isEmpty()) {
-            Menu.refuse(player, "You must have an empty off-hand to perform this action!");
+            Menu.refuse(player, ChatUtil.WALLET, "You must have an empty off-hand to perform this action!");
             return;
         }
         if (changed(menu, player, slot, stack, onClose)) return;
@@ -244,13 +243,13 @@ public class VaultGUI {
     /** The bag no longer holds what the vault shows in that slot, or it lies where it cannot be taken from. */
     private boolean changed(Menu menu, Player player, int slot, ItemStack shown, Runnable onClose) {
         if (!shown.equals(player.getInventory().getItem(slot))) {
-            Menu.refuse(player, GONE);
+            Menu.refuse(player, ChatUtil.WALLET, GONE);
             menu.finish();
             openVault(player, onClose);
             return true;
         }
         if (slot >= STORAGE) {
-            Menu.refuse(player, "Move that stack into your bag first.");
+            Menu.refuse(player, ChatUtil.WALLET, "Move that stack into your bag first.");
             return true;
         }
         return false;
@@ -261,7 +260,7 @@ public class VaultGUI {
         PlayerInventory bag = player.getInventory();
         // removeItem takes a part of the stack even when it reports leftovers, so ask first; it also changes its argument
         if (bag.containsAtLeast(stack, stack.getAmount()) && bag.removeItem(stack.clone()).isEmpty()) return true;
-        Menu.refuse(player, GONE);
+        Menu.refuse(player, ChatUtil.WALLET, GONE);
         return false;
     }
 
@@ -273,12 +272,12 @@ public class VaultGUI {
     private static boolean refusesCoins(Player player, boolean taking) {
         CoinSwitch coinSwitch = WIIC.INSTANCE.getCoinSwitch();
         if (coinSwitch != null && !coinSwitch.isEnabled()) {
-            Menu.refuse(player, "Coin transactions are temporarily disabled. Your wallet balance, /pay, and shops still work.");
+            Menu.refuse(player, ChatUtil.WALLET, "Coin transactions are temporarily disabled. Your wallet balance, /pay, and shops still work.");
             return true;
         }
         MintBook mintBook = WIIC.INSTANCE.getMintBook();
         if (taking && mintBook != null && mintBook.isPlayerHeld(player.getUniqueId())) {
-            Menu.refuse(player, "Your coin withdrawals are currently on hold while staff review a coin hold.");
+            Menu.refuse(player, ChatUtil.WALLET, "Your coin withdrawals are currently on hold while staff review a coin hold.");
             return true;
         }
         return false;
@@ -330,10 +329,10 @@ public class VaultGUI {
         fresh.addAll(mintStacks(player, "lick", licks, today, "wiic:tidy"));
         fresh.addAll(mintStacks(player, "coppet", coppets, today, "wiic:tidy"));
 
-        String message = heldCount > 0 ? "<red>" + MintBook.heldNotice(heldCount) : "<green>Coins tidied into fresh stacks.";
+        String message = heldCount > 0 ? "<#FF8080>" + MintBook.heldNotice(heldCount) : "<#80FF80>Your coins are tidied into fresh stacks.";
         return () -> {
             WIIC.INSTANCE.getCoinDesk().handOver(player, fresh);
-            player.sendMessage(MM.deserialize(message));
+            ChatUtil.send(player, ChatUtil.WALLET, message);
         };
     }
 
@@ -376,9 +375,9 @@ public class VaultGUI {
             heldCount = burn.held();
         }
 
-        String copies = heldCount > 0 ? "<red>" + MintBook.heldNotice(heldCount) : null;
+        String copies = heldCount > 0 ? "<#FF8080>" + MintBook.heldNotice(heldCount) : null;
         Runnable notice = () -> {
-            if (copies != null) player.sendMessage(MM.deserialize(copies));
+            if (copies != null) ChatUtil.send(player, ChatUtil.WALLET, copies);
         };
         if (validCount <= 0) return notice;
         // The burn must be on disk before the money moves, or a crash could leave the player with both.
@@ -400,7 +399,7 @@ public class VaultGUI {
             notice.run();
             if (Bukkit.getPlayer(player.getUniqueId()) != null) {
                 WIIC.INSTANCE.getCoinDesk().handOver(player, returned);
-                player.sendMessage(MM.deserialize("<red>Deposit failed. Your verified coins have been returned."));
+                ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Deposit failed. Your verified coins have been returned.");
             } else {
                 WIIC.INSTANCE.getLogger().severe("OWED: " + amount + " coppets to " + player.getName()
                         + " (" + player.getUniqueId() + ") after failed deposit while offline");
@@ -424,7 +423,7 @@ public class VaultGUI {
         TransactionLogger.logBalance(player, currentBalance(player), "after withdraw");
         if (!success) {
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () ->
-                    player.sendMessage(MM.deserialize("<red>Withdrawal failed. Please contact an administrator.")));
+                    ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Withdrawal failed. Please contact an administrator."));
             WIIC.INSTANCE.getLogger().warning("Withdraw of " + amount + " coppets failed for " + player.getName() + " (" + player.getUniqueId() + ")");
             return null;
         }
@@ -442,7 +441,6 @@ public class VaultGUI {
     private void sell(Player player, ItemStack item) {
         int value = priceAppraiser.appraise(item);
         if (!soldItemsManager.tryReserve(player, value)) {
-            String limit = WIIC.INSTANCE.getConfig().getString("selling-gui.lore.daily-limit", "<gold>ᴅᴀɪʟʏ ʟɪᴍɪᴛ ʀᴇᴀᴄʜᴇᴅ");
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
                 if (!ItemUtil.giveOrDrop(player, item)) {
                     WIIC.INSTANCE.getLogger().severe("OWED: " + item.getType() + " x" + item.getAmount()
@@ -450,7 +448,7 @@ public class VaultGUI {
                             + ") — sale refused over the daily limit and they had already left");
                     return;
                 }
-                player.sendMessage(MM.deserialize(limit));
+                ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>That is over your daily selling limit, so your items have been returned.");
             });
             return;
         }
@@ -464,7 +462,7 @@ public class VaultGUI {
         if (!success) {
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
                 if (ItemUtil.giveOrDrop(player, item)) {
-                    player.sendMessage(MM.deserialize("<red>Transaction failed — your items have been returned."));
+                    ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>The sale failed, so your items have been returned.");
                 } else {
                     WIIC.INSTANCE.getLogger().severe("OWED: " + item.getType() + " x" + item.getAmount()
                             + " to " + player.getName() + " (" + player.getUniqueId()

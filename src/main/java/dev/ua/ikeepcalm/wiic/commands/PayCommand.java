@@ -3,9 +3,11 @@ package dev.ua.ikeepcalm.wiic.commands;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -67,34 +69,34 @@ public class PayCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if (!payer.hasPermission("wiic.pay")) {
-            payer.sendMessage(Component.text("You don't have permission to use /pay.", NamedTextColor.RED));
+            ChatUtil.send(payer, ChatUtil.WALLET, "<#FF8080>You don't have permission to use /pay.");
             return true;
         }
         if (args.length != 2) {
-            payer.sendMessage(Component.text("Usage: /pay <player> <amount>", NamedTextColor.YELLOW));
+            ChatUtil.send(payer, ChatUtil.WALLET, "<#FF8080>Usage: <click:suggest_command:'/pay '><#7EC8E3>/pay \\<player> \\<amount></#7EC8E3></click>");
             return true;
         }
 
         MintBook mintBook = plugin.getMintBook();
         if (mintBook != null && mintBook.isPlayerHeld(payer.getUniqueId())) {
-            payer.sendMessage(Component.text("Your payments are currently on hold while staff review a coin hold.", NamedTextColor.RED));
+            ChatUtil.send(payer, ChatUtil.WALLET, "<#FF8080>Your payments are currently on hold while staff review a coin hold.");
             return true;
         }
 
         String rawAmount = args[1].trim();
         if (rawAmount.contains(".") || rawAmount.contains(",")) {
-            payer.sendMessage(Component.text("Amount must be a whole number of coppets.", NamedTextColor.RED));
+            ChatUtil.send(payer, ChatUtil.WALLET, "<#FF8080>Amount must be a whole number of coppets.");
             return true;
         }
         long amount;
         try {
             amount = Long.parseLong(rawAmount);
         } catch (NumberFormatException e) {
-            payer.sendMessage(Component.text("Amount must be a whole number of coppets.", NamedTextColor.RED));
+            ChatUtil.send(payer, ChatUtil.WALLET, "<#FF8080>Amount must be a whole number of coppets.");
             return true;
         }
         if (amount < 1) {
-            payer.sendMessage(Component.text("Amount must be at least 1 coppet.", NamedTextColor.RED));
+            ChatUtil.send(payer, ChatUtil.WALLET, "<#FF8080>Amount must be at least 1 coppet.");
             return true;
         }
 
@@ -103,18 +105,18 @@ public class PayCommand implements CommandExecutor, TabCompleter {
         OfflinePlayer cached = present == null ? Bukkit.getOfflinePlayerIfCached(args[0]) : null;
         plugin.getMoneyLane().execute(() -> {
             ResolvedTarget target = present != null ? present : resolveOffline(args[0], cached);
-            Component reply = target == null
-                    ? Component.text("Player not found: " + args[0], NamedTextColor.RED)
+            String reply = target == null
+                    ? "<#FF8080>Player not found: " + MiniMessage.miniMessage().escapeTags(args[0])
                     : pay(payer, target, amount);
-            Bukkit.getScheduler().runTask(plugin, () -> payer.sendMessage(reply));
+            Bukkit.getScheduler().runTask(plugin, () -> ChatUtil.send(payer, ChatUtil.WALLET, reply));
         });
         return true;
     }
 
     /** Runs on the money lane, so one payment is over before the next one reads a balance. */
-    private Component pay(Player payer, ResolvedTarget target, long amount) {
+    private String pay(Player payer, ResolvedTarget target, long amount) {
         if (target.uuid().equals(payer.getUniqueId())) {
-            return Component.text("You cannot pay yourself.", NamedTextColor.RED);
+            return "<#FF8080>You cannot pay yourself.";
         }
 
         double feePercent = plugin.getConfig().getDouble("pay.fee-percent", 2.0);
@@ -124,13 +126,12 @@ public class PayCommand implements CommandExecutor, TabCompleter {
         try {
             total = Math.addExact(amount, fee);
         } catch (ArithmeticException overflow) {
-            return Component.text("That amount is too large.", NamedTextColor.RED);
+            return "<#FF8080>That amount is too large.";
         }
 
         BigDecimal balance = VaultUtil.balance(payer.getUniqueId());
         if (balance == null || balance.compareTo(BigDecimal.valueOf(total)) < 0) {
-            return Component.text("Not enough coppets. You need " + total + " c ("
-                    + amount + " c + " + fee + " c fee).", NamedTextColor.RED);
+            return "<#FF8080>Not enough coppets. You need " + coppets(total) + " (" + amount + " and a fee of " + fee + ").";
         }
 
         long confirmThreshold = plugin.getConfig().getLong("pay.confirm-threshold", 4096L);
@@ -143,9 +144,10 @@ public class PayCommand implements CommandExecutor, TabCompleter {
                     || existing.fee() != fee) {
                 pending.put(payer.getUniqueId(), new PendingConfirm(
                         target.uuid(), target.name(), amount, fee, now + CONFIRM_WINDOW_MS));
-                return Component.text("Confirm payment of " + amount + " c to " + target.name()
-                        + " (plus " + fee + " c fee, total " + total + " c): run /pay "
-                        + target.name() + " " + amount + " again within 30 seconds.", NamedTextColor.YELLOW);
+                String again = "/pay " + target.name() + " " + amount;
+                return "You are about to pay " + coppets(amount) + " to " + target.name() + " (fee " + fee + ", total " + total
+                        + "). To confirm, run <click:suggest_command:'" + again + "'><#7EC8E3>" + again
+                        + "</#7EC8E3></click> again within 30 seconds.";
             }
             pending.remove(payer.getUniqueId());
         }
@@ -156,9 +158,9 @@ public class PayCommand implements CommandExecutor, TabCompleter {
         VaultUtil.Payment principalResult = VaultUtil.withdrawChecked(payer.getUniqueId(), amount, "pay-principal " + ref);
         MoneyLedger.clearTag();
         if (!principalResult.succeeded()) {
-            return Component.text(principalResult == VaultUtil.Payment.INDETERMINATE
-                    ? "Payment status uncertain. Check your balance before trying again."
-                    : "Payment failed: could not withdraw funds.", NamedTextColor.RED);
+            return principalResult == VaultUtil.Payment.INDETERMINATE
+                    ? "<#FF8080>Payment status uncertain. Check your balance before trying again."
+                    : "<#FF8080>Payment failed: could not withdraw funds.";
         }
 
         if (fee > 0) {
@@ -171,7 +173,7 @@ public class PayCommand implements CommandExecutor, TabCompleter {
                     VaultUtil.depositChecked(payer.getUniqueId(), amount, "pay-refund-fee-fail " + ref);
                     MoneyLedger.clearTag();
                 }
-                return Component.text("Payment failed while charging the transfer fee.", NamedTextColor.RED);
+                return "<#FF8080>Payment failed while charging the transfer fee.";
             }
         }
 
@@ -188,18 +190,21 @@ public class PayCommand implements CommandExecutor, TabCompleter {
                             + " (" + payer.getUniqueId() + ") after failed /pay " + ref);
                 }
             }
-            return Component.text("Payment could not be delivered to " + target.name() + ".", NamedTextColor.RED);
+            return "<#FF8080>Payment could not be delivered to " + target.name() + ".";
         }
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             Player onlineTarget = Bukkit.getPlayer(target.uuid());
             if (onlineTarget != null && onlineTarget.isOnline()) {
-                onlineTarget.sendMessage(Component.text("Received " + amount + " c from " + payer.getName() + ".", NamedTextColor.GOLD));
+                ChatUtil.send(onlineTarget, ChatUtil.WALLET, "You received " + coppets(amount) + " from " + payer.getName() + ".");
                 recordIfSameIp(payer, onlineTarget, amount, ref);
             }
         });
-        return Component.text("Paid " + amount + " c to " + target.name()
-                + " (fee: " + fee + " c, total: " + total + " c).", NamedTextColor.GREEN);
+        return "<#80FF80>You paid " + coppets(amount) + " to " + target.name() + " (fee " + fee + ", total " + total + ").";
+    }
+
+    private static String coppets(long amount) {
+        return "<#7EC8E3>" + amount + (amount == 1 ? " coppet" : " coppets") + "</#7EC8E3>";
     }
 
     private record ResolvedTarget(UUID uuid, String name) {

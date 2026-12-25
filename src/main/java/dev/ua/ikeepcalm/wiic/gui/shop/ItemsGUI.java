@@ -4,6 +4,7 @@ import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopPricing;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.Material;
@@ -52,8 +53,8 @@ class ItemsGUI {
         menu.reading(art.slots("purse"), visit.purse());
         if (pages > 1) {
             String here = "You are on page " + (page + 1) + " of " + pages;
-            menu.turn(art.slots("previous"), "Previous page", here, page > 0 ? null : "This is the first page.", () -> turn(menu, page - 1));
-            menu.turn(art.slots("next"), "Next page", here, page < pages - 1 ? null : "This is the last page.", () -> turn(menu, page + 1));
+            menu.turn(ChatUtil.QUARTERMASTER, art.slots("previous"), "Previous page", here, page > 0 ? null : "This is the first page.", () -> turn(menu, page - 1));
+            menu.turn(ChatUtil.QUARTERMASTER, art.slots("next"), "Next page", here, page < pages - 1 ? null : "This is the last page.", () -> turn(menu, page + 1));
         }
         menu.open();
     }

@@ -4,6 +4,7 @@ import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.CourierContract;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.service.CourierService;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -58,8 +59,8 @@ public class CourierPostGUI {
     public void open(Player player) {
         CourierService courier = services.courier();
         if (courier == null) {
-            player.sendMessage(MM.deserialize(services.config().message("courier-unavailable",
-                    "<gray>The post is shuttered — no couriers ride today.")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("courier-unavailable",
+                    "<gray>The post is shuttered — no couriers ride today."));
             onBack.run();
             return;
         }
@@ -150,10 +151,10 @@ public class CourierPostGUI {
                     acted[0] = true;
                     courier.withdraw(player, success -> {
                         if (success) services.feedback().hornChanged(player);
-                        player.sendMessage(MM.deserialize(services.config().message(
+                        ChatUtil.send(player, ChatUtil.MARKET, services.config().message(
                                 success ? "courier-withdrawn" : "courier-withdraw-failed",
                                 success ? "<gray>The horn is yours again. Purchases will wait in your stash."
-                                        : "<red>The clerk cannot find room in your pack for it.")));
+                                        : "<red>The clerk cannot find room in your pack for it."));
                         open(player);
                     });
                 })
@@ -190,7 +191,7 @@ public class CourierPostGUI {
                             } else {
                                 services.feedback().refused(player);
                             }
-                            player.sendMessage(MM.deserialize(depositMessage(result)));
+                            ChatUtil.send(player, ChatUtil.MARKET, depositMessage(result));
                             open(player);
                         });
                     })

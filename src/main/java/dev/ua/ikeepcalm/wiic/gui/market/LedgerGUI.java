@@ -4,9 +4,9 @@ import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.LedgerEntry;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.service.LedgerService;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -29,7 +29,6 @@ import java.util.Map;
  */
 public class LedgerGUI {
 
-    private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final int CONTENT_START = 9;
     private static final int BACK_SLOT = 0;
     private static final int CLAIM_SLOT = 49;
@@ -94,13 +93,12 @@ public class LedgerGUI {
                             var cfg = services.config();
                             if (success && amount > 0) {
                                 services.feedback().coinsCounted(player);
-                                player.sendMessage(MM.deserialize(cfg.message("ledger-claimed",
+                                ChatUtil.send(player, ChatUtil.MARKET, cfg.message("ledger-claimed",
                                                 "<green>The keeper counts out %total% into your purse.")
-                                        .replace("%total%", MarketBrowseGUI.plain(
-                                                CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(amount))))));
+                                        .replace("%total%", CoinUtil.priceText(amount)));
                             } else if (!success) {
-                                player.sendMessage(MM.deserialize(cfg.message("ledger-claim-failed",
-                                        "<red>The keeper's coffers jammed. Try again.")));
+                                ChatUtil.send(player, ChatUtil.MARKET, cfg.message("ledger-claim-failed",
+                                        "<red>The keeper's coffers jammed. Try again."));
                             }
                             open(player);
                         });

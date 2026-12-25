@@ -4,9 +4,9 @@ import dev.ua.ikeepcalm.wiic.config.MarketConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketFeedback;
 import dev.ua.ikeepcalm.wiic.domain.agora.plots.model.PlotShop;
 import dev.ua.ikeepcalm.wiic.domain.agora.plots.service.PlotShopService;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
@@ -42,7 +42,6 @@ import java.util.Objects;
  */
 public class PlotShopListener implements Listener {
 
-    private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     private final MarketConfig config;
@@ -167,30 +166,29 @@ public class PlotShopListener implements Listener {
                 return;
             }
             feedback.listed(owner);
-            owner.sendMessage(MM.deserialize(config.message("stall-stocked",
+            owner.sendMessage(ChatUtil.line(ChatUtil.MARKET, config.message("stall-stocked",
                             "<green>The counter now sells <white>%item%</white> at "))
                     .replaceText(builder -> builder.matchLiteral("%item%").replacement(itemName(shop, held)))
                     .append(CoinUtil.getFormattedPrice((int) Math.min(Integer.MAX_VALUE, shop.price()))));
         });
         if (denied != null) {
-            owner.sendMessage(MM.deserialize(config.message(denied,
-                    "<red>The fence looks at it, then at you. \"No.\"")));
+            ChatUtil.send(owner, ChatUtil.MARKET, config.message(denied,
+                    "<red>The fence looks at it, then at you. \"No.\""));
             feedback.refused(owner);
         }
     }
 
     private void report(Player owner, PlotShop shop) {
         int stock = shops.stockOf(shop);
-        owner.sendMessage(MM.deserialize(config.message("stall-report-header", "<gold>Your counter")));
-        owner.sendMessage(MM.deserialize(config.message("stall-report-goods", "<gray>Selling: <white>%item%")
+        ChatUtil.send(owner, ChatUtil.MARKET, config.message("stall-report-goods", "Your counter sells <#7EC8E3>%item%")
                 .replace("%item%", shop.displayName() == null ? "nothing yet" : shop.displayName())
-                .replace("%amount%", String.valueOf(shop.bundle()))));
-        owner.sendMessage(MM.deserialize(config.message("stall-report-stock",
+                .replace("%amount%", String.valueOf(shop.bundle())));
+        ChatUtil.send(owner, ChatUtil.MARKET, config.message("stall-report-stock",
                         "<gray>In the chest: <white>%stock%</white>  ·  sold so far: <white>%sold%")
                 .replace("%stock%", stock < 0 ? "?" : String.valueOf(stock))
-                .replace("%sold%", String.valueOf(shop.soldCount()))));
-        owner.sendMessage(MM.deserialize(config.message("stall-report-hint",
-                "<dark_gray>Right-click holding goods to restock the sign · sneak+right-click to close it")));
+                .replace("%sold%", String.valueOf(shop.soldCount())));
+        ChatUtil.send(owner, ChatUtil.MARKET, config.message("stall-report-hint",
+                "<dark_gray>Right-click holding goods to restock the sign · sneak+right-click to close it"));
     }
 
     /**
@@ -202,7 +200,7 @@ public class PlotShopListener implements Listener {
             return;
         }
         if (shops.arm(buyer, shop)) {
-            buyer.sendMessage(MM.deserialize(config.message("stall-quote",
+            buyer.sendMessage(ChatUtil.line(ChatUtil.MARKET, config.message("stall-quote",
                                     "<gray>%item% <dark_gray>x%amount%<gray> — click again to pay ")
                             .replace("%item%", shop.displayName() == null ? "goods" : shop.displayName())
                             .replace("%amount%", String.valueOf(shop.bundle())))
@@ -212,7 +210,7 @@ public class PlotShopListener implements Listener {
         }
         shops.purchase(buyer, shop, outcome -> {
             switch (outcome.result()) {
-                case SUCCESS -> buyer.sendMessage(MM.deserialize(config.message("stall-bought",
+                case SUCCESS -> buyer.sendMessage(ChatUtil.line(ChatUtil.MARKET, config.message("stall-bought",
                                         "<green>Taken. <white>%item%</white> x%amount% for ")
                                 .replace("%item%", outcome.itemName())
                                 .replace("%amount%", String.valueOf(outcome.amount())))
@@ -308,6 +306,6 @@ public class PlotShopListener implements Listener {
     }
 
     private void send(Player player, String key, String def) {
-        player.sendMessage(MM.deserialize(config.message(key, def)));
+        ChatUtil.send(player, ChatUtil.MARKET, config.message(key, def));
     }
 }

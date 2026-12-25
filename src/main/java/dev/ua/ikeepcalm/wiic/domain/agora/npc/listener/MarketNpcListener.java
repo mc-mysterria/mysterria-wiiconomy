@@ -3,8 +3,8 @@ package dev.ua.ikeepcalm.wiic.domain.agora.npc.listener;
 import dev.ua.ikeepcalm.wiic.config.MarketConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.npc.model.source.MarketNpcRole;
 import dev.ua.ikeepcalm.wiic.domain.agora.npc.service.MarketNpcService;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import net.citizensnpcs.api.event.NPCRightClickEvent;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -44,14 +44,14 @@ public class MarketNpcListener implements Listener {
             // the metadata (registry reset, restored save). Returning silently leaves the
             // player clicking a Broker that does nothing at all and no way to know why.
             if (config.isMarketWorld(player.getWorld())) {
-                player.sendMessage(MiniMessage.miniMessage().deserialize(
-                        config.message("npc-no-role", "<gray>They stare through you, their business forgotten. Tell an administrator.")));
+                ChatUtil.send(player, ChatUtil.MARKET,
+                        config.message("npc-no-role", "<gray>They stare through you, their business forgotten. Tell an administrator."));
             }
             return;
         }
         if (!config.isMarketWorld(player.getWorld())) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    config.message("npc-wrong-world", "<gray>They pretend not to see you.")));
+            ChatUtil.send(player, ChatUtil.MARKET,
+                    config.message("npc-wrong-world", "<gray>They pretend not to see you."));
             return;
         }
         router.open(player, role, npcs.plotOf(event.getNPC()));

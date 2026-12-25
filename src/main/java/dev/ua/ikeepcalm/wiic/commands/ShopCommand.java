@@ -3,9 +3,9 @@ package dev.ua.ikeepcalm.wiic.commands;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.gui.shop.ShopGUI;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -30,9 +30,9 @@ public class ShopCommand implements CommandExecutor {
         // regular players are pointed at the market instead of getting the GUI.
         var market = WIIC.INSTANCE.getMarketModule();
         if (market != null && !player.hasPermission("wiic.shop.legacy")) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
+            ChatUtil.send(player, ChatUtil.MARKET,
                     market.getConfig().message("shop-moved",
-                            "<gray>The builders' market has gone underground. Seek the hidden entrance...")));
+                            "<gray>The builders' market has gone underground. Seek the hidden entrance..."));
             return true;
         }
         new ShopGUI(services).open(player);

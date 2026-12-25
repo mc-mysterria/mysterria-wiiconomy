@@ -4,9 +4,8 @@ import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinDesk;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -30,22 +29,22 @@ public class ShatterCommand implements CommandExecutor {
         }
         CoinSwitch coinSwitch = WIIC.INSTANCE.getCoinSwitch();
         if (coinSwitch != null && !coinSwitch.isEnabled()) {
-            player.sendMessage(Component.text("Coin splits are temporarily disabled.", NamedTextColor.RED));
+            ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Coin splits are temporarily disabled.");
             return true;
         }
         MintBook mintBook = WIIC.INSTANCE.getMintBook();
         if (mintBook != null && mintBook.isPlayerHeld(player.getUniqueId())) {
-            player.sendMessage(Component.text("Your coin actions are currently on hold pending staff review.", NamedTextColor.RED));
+            ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Your coin actions are currently on hold pending staff review.");
             return true;
         }
 
         ItemStack item = player.getInventory().getItemInMainHand();
         if (!CoinUtil.isCoin(item)) {
-            player.sendMessage(Component.text("Cannot shatter this item!", NamedTextColor.RED));
+            ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Hold a verldor or a lick to split it into smaller coins.");
             return true;
         }
         if (item.getAmount() > 1) {
-            player.sendMessage(Component.text("Hold just one item!", NamedTextColor.RED));
+            ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Hold just one coin to split it.");
             return true;
         }
 
@@ -56,7 +55,7 @@ public class ShatterCommand implements CommandExecutor {
             default -> null;
         };
         if (targetType == null) {
-            player.sendMessage(Component.text("Cannot shatter this item!", NamedTextColor.RED));
+            ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Hold a verldor or a lick to split it into smaller coins.");
             return true;
         }
 
@@ -68,7 +67,7 @@ public class ShatterCommand implements CommandExecutor {
         desk.run(player, () -> {
             boolean marks = mintBook != null && mintBook.enabled();
             if (marks && mintBook.burn(player.getUniqueId(), player.getName(), coinType, mark, 1, "wiic:split", at).burned() < 1) {
-                return () -> player.sendMessage(Component.text(MintBook.heldNotice(1), NamedTextColor.RED));
+                return () -> ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>" + MintBook.heldNotice(1));
             }
             LocalDate today = LocalDate.now(ZoneOffset.UTC);
             ItemStack out = CoinUtil.getCoin(targetType, 64);
@@ -78,7 +77,7 @@ public class ShatterCommand implements CommandExecutor {
             }
             return () -> {
                 desk.handOver(player, List.of(out));
-                player.sendMessage(Component.text("Shattered!", NamedTextColor.GREEN));
+                ChatUtil.send(player, ChatUtil.WALLET, "<#80FF80>You split one " + coinType + " into <#7EC8E3>64 " + targetType + "s</#7EC8E3>.");
             };
         }, () -> {
         });

@@ -5,6 +5,7 @@ import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import net.kyori.adventure.text.Component;
@@ -61,7 +62,7 @@ public class WalletGUI {
     public void open(Player player, @Nullable BigDecimal balance, Runnable onClose) {
         ConfigurationSection config = WIIC.INSTANCE.getConfig().getConfigurationSection("wallet-gui");
         if (config == null || balance == null) {
-            Menu.refuse(player, config == null ? "wallet-gui section missing in config.yml"
+            Menu.refuse(player, ChatUtil.WALLET, config == null ? "wallet-gui section missing in config.yml"
                     : "Your wallet cannot be read right now. Try again later.");
             player.closeInventory();
             onClose.run();

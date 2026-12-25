@@ -12,10 +12,10 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.StashItem;
 import dev.ua.ikeepcalm.wiic.domain.agora.npc.model.PlotVendorSpawner;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.coi.ItemInspector;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.TransactionLogger;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import dev.ua.ikeepcalm.wiic.utils.WorldUtil;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -67,8 +67,6 @@ import java.util.function.Consumer;
  * logged loss rather than a dupe — the same house rule {@code StashService} documents.
  */
 public class PlotService {
-
-    private static final MiniMessage MM = MiniMessage.miniMessage();
 
     public enum RentResult { SUCCESS, DISABLED, UNKNOWN_PLOT, ALREADY_RENTED, MAX_PLOTS, INSUFFICIENT_FUNDS, IN_PROGRESS, ERROR }
 
@@ -372,9 +370,9 @@ public class PlotService {
                 // them reads as a bug, so each renter hears about it once per hour at most.
                 if (renter != null && now - overdueNotified.getOrDefault(rental.plotId(), 0L) >= OVERDUE_NOTICE_MS) {
                     overdueNotified.put(rental.plotId(), now);
-                    renter.sendMessage(MM.deserialize(config.message("plot-rent-overdue",
+                    ChatUtil.send(renter, ChatUtil.MARKET, config.message("plot-rent-overdue",
                                     "<red>Your market stall's rent is overdue. Pay the Plot Warden or lose it.")
-                            .replace("%plot%", displayName(rental.plotId()))));
+                            .replace("%plot%", displayName(rental.plotId())));
                 }
             }
         }

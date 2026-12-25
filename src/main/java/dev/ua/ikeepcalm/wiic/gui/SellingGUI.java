@@ -5,6 +5,7 @@ import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -126,7 +127,7 @@ public class SellingGUI {
                         .addClickHandler(_ -> {
                             if (acted[0] || !Menu.settled(opened)) return;
                             if (!canSell) {
-                                Menu.refuse(player, appraisal <= 0 ? "That cannot be sold." : "That is over your daily selling limit.");
+                                Menu.refuse(player, ChatUtil.WALLET, appraisal <= 0 ? "That cannot be sold." : "That is over your daily selling limit.");
                                 return;
                             }
                             acted[0] = true;

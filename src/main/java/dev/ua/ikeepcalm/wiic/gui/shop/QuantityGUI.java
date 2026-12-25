@@ -3,6 +3,7 @@ package dev.ua.ikeepcalm.wiic.gui.shop;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import lombok.RequiredArgsConstructor;
@@ -94,7 +95,7 @@ class QuantityGUI {
 
     private void step(int[] slots, Material material, String name, int by, boolean possible, String reason) {
         if (possible) menu.button(slots, Menu.tip(material, name), () -> change(amount + by));
-        else menu.locked(slots, Menu.tip(Material.GRAY_STAINED_GLASS_PANE, name, reason), reason);
+        else menu.locked(ChatUtil.QUARTERMASTER, slots, Menu.tip(Material.GRAY_STAINED_GLASS_PANE, name, reason), reason);
     }
 
     private String[] total() {
@@ -124,7 +125,7 @@ class QuantityGUI {
                             if (parsed < 1) {
                                 String msg = visit.services.config().message("invalid-amount", "<red>Enter a whole number between 1 and %max%.")
                                         .replace("%max%", String.valueOf(max()));
-                                player.sendMessage(MM.deserialize(msg));
+                                ChatUtil.send(player, ChatUtil.QUARTERMASTER, msg);
                                 return;
                             }
                             Menu.click(player);

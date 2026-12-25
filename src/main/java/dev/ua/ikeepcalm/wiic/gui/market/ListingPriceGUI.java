@@ -7,6 +7,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.source.ItemType;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.service.ListingService;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.PriceGuide;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
@@ -76,8 +77,8 @@ public class ListingPriceGUI {
         // The appraisal is a DB read, so the player had a tick or two to put the goods
         // down. `item` mirrors the inventory slot, so it may be air by now.
         if (item.getType().isAir() || item.getAmount() <= 0) {
-            player.sendMessage(MM.deserialize(services.config().message("listing-item-missing",
-                    "<red>The goods slipped out of your hands. Nothing was listed.")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("listing-item-missing",
+                    "<red>The goods slipped out of your hands. Nothing was listed."));
             onBack.run();
             return;
         }
@@ -187,17 +188,15 @@ public class ListingPriceGUI {
                         .addClickHandler(_ -> {
                             long parsed = PriceInput.parse(latest[0]);
                             if (parsed < 0) {
-                                player.sendMessage(MM.deserialize(services.config().message("listing-price-unreadable",
-                                        "<red>That isn't a price. Try a number, or something like \"3v 10l\".")));
+                                ChatUtil.send(player, ChatUtil.MARKET, services.config().message("listing-price-unreadable",
+                                        "<red>That isn't a price. Try a number, or something like \"3v 10l\"."));
                                 return;
                             }
                             if (parsed < min || parsed > max) {
-                                player.sendMessage(MM.deserialize(services.config().message("listing-price-range",
+                                ChatUtil.send(player, ChatUtil.MARKET, services.config().message("listing-price-range",
                                                 "<red>The fence deals between %min% and %max%.")
-                                        .replace("%min%", MarketBrowseGUI.plain(
-                                                CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(min))))
-                                        .replace("%max%", MarketBrowseGUI.plain(
-                                                CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(max))))));
+                                        .replace("%min%", CoinUtil.priceText(min))
+                                        .replace("%max%", CoinUtil.priceText(max)));
                                 return;
                             }
                             if (returned[0]) return;
@@ -243,10 +242,8 @@ public class ListingPriceGUI {
                     Component.empty(),
                     line(services.config().message("listing-price-hint-range",
                                     "<gray>ʙᴇᴛᴡᴇᴇɴ %min% ᴀɴᴅ %max%")
-                            .replace("%min%", MarketBrowseGUI.plain(
-                                    CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(min))))
-                            .replace("%max%", MarketBrowseGUI.plain(
-                                    CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(max)))))));
+                            .replace("%min%", CoinUtil.priceText(min))
+                            .replace("%max%", CoinUtil.priceText(max)))));
         });
         return prompt;
     }
@@ -390,14 +387,14 @@ public class ListingPriceGUI {
         // the slot may hold air, or something else entirely.
         ItemStack snapshot = item.clone();
         if (snapshot.getType().isAir() || snapshot.getAmount() <= 0) {
-            player.sendMessage(MM.deserialize(services.config().message("listing-item-missing",
-                    "<red>The goods slipped out of your hands. Nothing was listed.")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("listing-item-missing",
+                    "<red>The goods slipped out of your hands. Nothing was listed."));
             onBack.run();
             return;
         }
         if (!player.getInventory().containsAtLeast(snapshot, snapshot.getAmount())) {
-            player.sendMessage(MM.deserialize(services.config().message("listing-item-missing",
-                    "<red>The goods slipped out of your hands. Nothing was listed.")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("listing-item-missing",
+                    "<red>The goods slipped out of your hands. Nothing was listed."));
             onBack.run();
             return;
         }
@@ -414,8 +411,8 @@ public class ListingPriceGUI {
                 recovered.setAmount(taken);
                 ItemUtil.giveOrDrop(player, recovered);
             }
-            player.sendMessage(MM.deserialize(services.config().message("listing-item-missing",
-                    "<red>The goods slipped out of your hands. Nothing was listed.")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("listing-item-missing",
+                    "<red>The goods slipped out of your hands. Nothing was listed."));
             onBack.run();
             return;
         }
@@ -429,10 +426,9 @@ public class ListingPriceGUI {
             }
             boolean held = outcome.itemRetained();
             switch (outcome.result()) {
-                case SUCCESS -> player.sendMessage(MM.deserialize(config.message("listing-created",
+                case SUCCESS -> ChatUtil.send(player, ChatUtil.MARKET, config.message("listing-created",
                                 "<green>The fence takes your goods with a nod. Fee: %fee%.")
-                        .replace("%fee%", MarketBrowseGUI.plain(
-                                CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(outcome.fee()))))));
+                        .replace("%fee%", CoinUtil.priceText(outcome.fee())));
                 case ALREADY_IN_PROGRESS -> returnItem(player, snapshot, held, "in-progress",
                         "<red>Finish your current dealing first.");
                 case ITEM_DENIED -> returnItem(player, snapshot, held,
@@ -460,8 +456,8 @@ public class ListingPriceGUI {
      */
     private void returnItem(Player player, ItemStack snapshot, boolean retained, String messageKey, String def) {
         if (retained) {
-            player.sendMessage(MM.deserialize(services.config().message("listing-item-held",
-                    "<yellow>The fence could not take your goods, and will not hand them back here. Ask the Ledger Keeper for them.")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("listing-item-held",
+                    "<yellow>The fence could not take your goods, and will not hand them back here. Ask the Ledger Keeper for them."));
             return;
         }
         if (!ItemUtil.giveOrDrop(player, snapshot)) {
@@ -477,6 +473,6 @@ public class ListingPriceGUI {
                     });
             return;
         }
-        player.sendMessage(MM.deserialize(services.config().message(messageKey, def)));
+        ChatUtil.send(player, ChatUtil.MARKET, services.config().message(messageKey, def));
     }
 }

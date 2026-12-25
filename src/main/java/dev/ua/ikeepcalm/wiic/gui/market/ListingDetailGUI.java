@@ -8,6 +8,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketPurchaseService;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -45,7 +46,7 @@ public class ListingDetailGUI {
             services.db().submitThenMain(conn -> ListingDao.findById(conn, listingId), listing -> {
                 if (Menu.left(player, from)) return;
                 if (listing == null || listing.state() != ListingState.ACTIVE) {
-                    Menu.refuse(player, services.config().message("listing-gone",
+                    Menu.refuse(player, ChatUtil.MARKET, services.config().message("listing-gone",
                             "<red>That offer is no longer on the table."));
                     onBack.run();
                     return;
@@ -130,25 +131,24 @@ public class ListingDetailGUI {
             services.feedback().refused(player);
         }
         switch (outcome.result()) {
-            case SUCCESS -> player.sendMessage(MM.deserialize(
+            case SUCCESS -> ChatUtil.send(player, ChatUtil.MARKET,
                     config.message(outcome.couriered() ? "purchase-success-courier" : "purchase-success",
                                     outcome.couriered()
                                             ? "<green>Deal struck. Your courier is already on its way with the goods."
                                             : "<green>Deal struck. The goods await you in your market stash — see the Ledger Keeper.")
-                            .replace("%price%", MarketBrowseGUI.plain(
-                                    CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(outcome.price()))))));
-            case ALREADY_IN_PROGRESS -> player.sendMessage(MM.deserialize(config.message("in-progress",
-                    "<red>Finish your current dealing first.")));
-            case NO_LONGER_AVAILABLE -> player.sendMessage(MM.deserialize(config.message("listing-gone",
-                    "<red>That offer is no longer on the table.")));
-            case PRICE_CHANGED -> player.sendMessage(MM.deserialize(config.message("price-changed",
-                    "<red>The terms shifted while you hesitated — look again.")));
-            case SELF_PURCHASE -> player.sendMessage(MM.deserialize(config.message("self-purchase",
-                    "<red>Buying your own goods? The fence raises an eyebrow.")));
-            case INSUFFICIENT_FUNDS -> player.sendMessage(MM.deserialize(config.message("insufficient-funds",
-                    "<red>Your purse is too light for this.")));
-            case ERROR -> player.sendMessage(MM.deserialize(config.message("market-error",
-                    "<red>The market ledgers are in disarray. Try again later.")));
+                            .replace("%price%", CoinUtil.priceText(outcome.price())));
+            case ALREADY_IN_PROGRESS -> ChatUtil.send(player, ChatUtil.MARKET, config.message("in-progress",
+                    "<red>Finish your current dealing first."));
+            case NO_LONGER_AVAILABLE -> ChatUtil.send(player, ChatUtil.MARKET, config.message("listing-gone",
+                    "<red>That offer is no longer on the table."));
+            case PRICE_CHANGED -> ChatUtil.send(player, ChatUtil.MARKET, config.message("price-changed",
+                    "<red>The terms shifted while you hesitated — look again."));
+            case SELF_PURCHASE -> ChatUtil.send(player, ChatUtil.MARKET, config.message("self-purchase",
+                    "<red>Buying your own goods? The fence raises an eyebrow."));
+            case INSUFFICIENT_FUNDS -> ChatUtil.send(player, ChatUtil.MARKET, config.message("insufficient-funds",
+                    "<red>Your purse is too light for this."));
+            case ERROR -> ChatUtil.send(player, ChatUtil.MARKET, config.message("market-error",
+                    "<red>The market ledgers are in disarray. Try again later."));
         }
     }
 }

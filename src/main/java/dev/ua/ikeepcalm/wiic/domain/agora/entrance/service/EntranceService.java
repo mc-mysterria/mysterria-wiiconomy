@@ -8,8 +8,8 @@ import dev.ua.ikeepcalm.wiic.domain.agora.db.EntranceDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.MarketDatabase;
 import dev.ua.ikeepcalm.wiic.domain.agora.integration.LandsHook;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketEntrance;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.WorldUtil;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -41,8 +41,6 @@ import java.util.function.Consumer;
  * plugin, player entrance placement is disabled but the hub entrance still works.
  */
 public class EntranceService {
-
-    private static final MiniMessage MM = MiniMessage.miniMessage();
 
     private final WIIC plugin;
     private final MarketConfig config;
@@ -289,22 +287,22 @@ public class EntranceService {
         MarketEntryEvent entryEvent = MarketEntryEvent.fire(player, entrance);
         if (entryEvent.isCancelled()) {
             if (entryEvent.getDenyMessage() != null) {
-                player.sendMessage(entryEvent.getDenyMessage());
+                player.sendMessage(ChatUtil.line(ChatUtil.MARKET, "<#FF8080>").append(entryEvent.getDenyMessage()));
             }
             return;
         }
         if (config.entranceRequireTrust() && lands != null && !entrance.isHub()) {
             Location door = entrance.location();
             if (door != null && !lands.isTrusted(player, door)) {
-                player.sendMessage(MM.deserialize(config.message("entrance-not-trusted",
-                        "<red>You are not trusted in this land.")));
+                ChatUtil.send(player, ChatUtil.MARKET, config.message("entrance-not-trusted",
+                        "<red>You are not trusted in this land."));
                 return;
             }
         }
         Location arrival = config.arrival();
         if (arrival == null) {
-            player.sendMessage(MM.deserialize(config.message("market-unavailable",
-                    "<red>The passage is sealed... (market world unavailable)")));
+            ChatUtil.send(player, ChatUtil.MARKET, config.message("market-unavailable",
+                    "<red>The passage is sealed... (market world unavailable)"));
             return;
         }
         Location from = player.getLocation().clone();
@@ -340,8 +338,8 @@ public class EntranceService {
                     return;
                 }
                 feedback.arrived(player);
-                player.sendMessage(MM.deserialize(config.message("entered-market",
-                        "<dark_gray>The door closes behind you. Welcome to the Underground Market.")));
+                ChatUtil.send(player, ChatUtil.MARKET, config.message("entered-market",
+                        "<dark_gray>The door closes behind you. Welcome to the Underground Market."));
             });
         }, descent);
     }
@@ -389,11 +387,11 @@ public class EntranceService {
                         return null;
                     });
                     feedback.departed(player);
-                    player.sendMessage(MM.deserialize(astray
+                    ChatUtil.send(player, ChatUtil.MARKET, astray
                             ? config.message("exited-market-astray",
                             "<yellow>The passage back has collapsed. You surface somewhere else entirely.")
                             : config.message("exited-market",
-                            "<dark_gray>You slip back into the daylight.")));
+                            "<dark_gray>You slip back into the daylight."));
                 });
             }, ascent);
         }, error -> plugin.getLogger().severe("Return-point lookup failed for " + player.getName() + ": " + error));

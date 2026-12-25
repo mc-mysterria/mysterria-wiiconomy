@@ -8,6 +8,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.plots.service.PlotService;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -65,8 +66,8 @@ public class PlotManageGUI {
         ConfigurationSection config = services.config().guiSection("plot-gui");
 
         if (!plots.enabled()) {
-            player.sendMessage(MM.deserialize(services.config().message("plots-disabled",
-                    "<gray>The warden has no stalls to let.")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("plots-disabled",
+                    "<gray>The warden has no stalls to let."));
             onBack.run();
             return;
         }
@@ -102,7 +103,7 @@ public class PlotManageGUI {
                         } else if (rental == null) {
                             openRentConfirm(player, region);
                         } else {
-                            Menu.refuse(player, taken(rental));
+                            Menu.refuse(player, ChatUtil.MARKET, taken(rental));
                         }
                     })
                     .build());
@@ -126,7 +127,7 @@ public class PlotManageGUI {
         MarketMenus.withBalance(services, player, balance -> {
             PlotRental rental = services.plots().rental(region.id());
             if (rental != null) {
-                Menu.refuse(player, taken(rental));
+                Menu.refuse(player, ChatUtil.MARKET, taken(rental));
                 open(player);
                 return;
             }
@@ -151,7 +152,7 @@ public class PlotManageGUI {
                 }
                 Inventory from = Menu.here(player);
                 services.plots().rent(player, region.id(), result -> {
-                    player.sendMessage(MM.deserialize(rentMessage(result, region)));
+                    ChatUtil.send(player, ChatUtil.MARKET, rentMessage(result, region));
                     if (!Menu.left(player, from)) open(player);
                 });
             });
@@ -202,7 +203,7 @@ public class PlotManageGUI {
             }
             Inventory from = Menu.here(player);
             services.plots().extend(player, region.id(), result -> {
-                player.sendMessage(MM.deserialize(extendMessage(result, region)));
+                ChatUtil.send(player, ChatUtil.MARKET, extendMessage(result, region));
                 if (!Menu.left(player, from)) openManage(player, region);
             });
         });
@@ -228,10 +229,10 @@ public class PlotManageGUI {
                 services.config().confirmArmMs(), () -> {
             Inventory from = Menu.here(player);
             services.plots().release(player, region.id(), success -> {
-                player.sendMessage(MM.deserialize(services.config().message(
+                ChatUtil.send(player, ChatUtil.MARKET, services.config().message(
                         success ? "plot-released" : "plot-release-failed",
                         success ? "<gray>The warden takes back the keys. Anything you left is in your stash."
-                                : "<red>The warden is still settling that stall.")));
+                                : "<red>The warden is still settling that stall."));
                 if (!Menu.left(player, from)) open(player);
             });
         });
@@ -258,7 +259,7 @@ public class PlotManageGUI {
     /** A reload changed the rent since the player saw it: they look at the new price before they pay it. */
     private boolean repriced(Player player, long shown) {
         if (services.config().plotRentPrice() == shown) return false;
-        Menu.refuse(player, services.config().message("price-changed",
+        Menu.refuse(player, ChatUtil.MARKET, services.config().message("price-changed",
                 "<red>The terms shifted while you hesitated — look again."));
         return true;
     }

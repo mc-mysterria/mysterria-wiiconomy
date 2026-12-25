@@ -3,7 +3,7 @@ package dev.ua.ikeepcalm.wiic.domain.agora.utils;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.config.MarketConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketFeedback;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -61,7 +61,7 @@ public class SaleNotifier {
                         "<dark_gray><i>The Ledger Keeper catches your eye and taps the ledger.</i>")
                 : config.message("sale-rumour",
                         "<dark_gray><i>Somewhere beneath the streets, a coin is set aside in your name.</i>");
-        seller.sendMessage(MiniMessage.miniMessage().deserialize(message));
+        ChatUtil.send(seller, ChatUtil.MARKET, message);
         feedback.rumour(seller);
     }
 
@@ -74,8 +74,8 @@ public class SaleNotifier {
         if (!config.notificationsEnabled()) return;
         if (stashCount <= 0 && unclaimed <= 0) return;
         lastNotified.put(player.getUniqueId(), System.currentTimeMillis());
-        player.sendMessage(MiniMessage.miniMessage().deserialize(config.message("sale-rumour-return",
-                "<dark_gray><i>While you were away, business was done in your name. The Ledger Keeper is waiting.</i>")));
+        ChatUtil.send(player, ChatUtil.MARKET, config.message("sale-rumour-return",
+                "<dark_gray><i>While you were away, business was done in your name. The Ledger Keeper is waiting.</i>"));
         feedback.rumour(player);
     }
 

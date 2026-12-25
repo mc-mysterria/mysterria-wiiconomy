@@ -4,6 +4,7 @@ import dev.ua.ikeepcalm.wiic.domain.shop.model.source.ShopCategory;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -33,7 +34,7 @@ public class ShopGUI {
         for (ShopCategory category : ShopCategory.values()) {
             int[] slots = art.slots(category.configKey());
             if (services.catalog().families(category).isEmpty()) {
-                menu.locked(slots, tip(category), "Nothing of this kind is for sale.");
+                menu.locked(ChatUtil.QUARTERMASTER, slots, tip(category), "Nothing of this kind is for sale.");
                 continue;
             }
             menu.button(slots, tip(category), () -> {

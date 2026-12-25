@@ -2,8 +2,8 @@ package dev.ua.ikeepcalm.wiic.domain.money.service;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.money.model.LedgerLine;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -53,8 +53,7 @@ public class AlertService {
         }
 
         if (plugin.getConfig().getBoolean("ledger.alerts.in-game", true) && plugin.isEnabled()) {
-            Component component = Component.text("[Ledger] ", NamedTextColor.RED)
-                    .append(Component.text(text, NamedTextColor.YELLOW));
+            Component component = ChatUtil.line(ChatUtil.LEDGER, "<#FF8080>").append(Component.text(text));
             try {
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     for (Player player : Bukkit.getOnlinePlayers()) {

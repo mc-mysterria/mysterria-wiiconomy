@@ -5,6 +5,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.ListingDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.source.ListingState;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -79,10 +80,10 @@ public class MyListingsGUI {
                         if (navigated[0] || listing.state() != ListingState.ACTIVE) return;
                         navigated[0] = true;
                         services.listings().cancelListing(player, listing.id(), success -> {
-                            player.sendMessage(MM.deserialize(services.config().message(
+                            ChatUtil.send(player, ChatUtil.MARKET, services.config().message(
                                     success ? "listing-cancelled" : "listing-cancel-failed",
                                     success ? "<gray>Withdrawn. The goods wait in your stash at the Ledger Keeper."
-                                            : "<red>Could not withdraw that listing.")));
+                                            : "<red>Could not withdraw that listing."));
                             open(player);
                         });
                     })

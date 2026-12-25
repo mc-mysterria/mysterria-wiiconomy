@@ -6,6 +6,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import lombok.RequiredArgsConstructor;
@@ -46,8 +47,8 @@ public class DealerGUI {
         Map<DealerItem, Integer> stocks = services.dealer().offers();
         if (stocks.isEmpty()) {
             player.closeInventory();
-            player.sendMessage(MM.deserialize(services.config().message("dealer-empty",
-                    "<gray>\"Nothing worth your coin today. Come back after the next shipment.\"")));
+            ChatUtil.send(player, ChatUtil.MARKET, services.config().message("dealer-empty",
+                    "<gray>\"Nothing worth your coin today. Come back after the next shipment.\""));
             return;
         }
         int pages = Math.ceilDiv(stocks.size(), DealerArt.PER_PAGE);
@@ -157,6 +158,6 @@ public class DealerGUI {
     }
 
     private void tell(Player player, DealResult result) {
-        player.sendMessage(MM.deserialize(services.config().message(result.getMessageKey(), result.getFallback())));
+        ChatUtil.send(player, ChatUtil.MARKET, services.config().message(result.getMessageKey(), result.getFallback()));
     }
 }

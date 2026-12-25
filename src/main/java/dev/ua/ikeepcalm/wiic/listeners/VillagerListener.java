@@ -3,11 +3,10 @@ package dev.ua.ikeepcalm.wiic.listeners;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
 import io.papermc.paper.event.player.PlayerPurchaseEvent;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AbstractVillager;
@@ -135,7 +134,7 @@ public class VillagerListener implements Listener {
         CoinSwitch coinSwitch = plugin.getCoinSwitch();
         if (coinSwitch != null && !coinSwitch.isEnabled()) {
             event.setCancelled(true);
-            player.sendMessage(Component.text("Villager coin trades are temporarily disabled.", NamedTextColor.RED));
+            ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Villager coin trades are temporarily disabled.");
             return;
         }
 
@@ -153,13 +152,13 @@ public class VillagerListener implements Listener {
             int matchedSlot = findCoinSlot(merchantInv, reqType, need);
             if (matchedSlot < 0) {
                 event.setCancelled(true);
-                player.sendMessage(Component.text("Valid minted coins are required for this trade.", NamedTextColor.RED));
+                ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Valid minted coins are required for this trade.");
                 return;
             }
             ItemStack placed = merchantInv.getItem(matchedSlot);
             if (placed == null || !CoinUtil.isCoin(placed)) {
                 event.setCancelled(true);
-                player.sendMessage(Component.text("Unverified coins cannot be used for villager trades.", NamedTextColor.RED));
+                ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Unverified coins cannot be used for villager trades.");
                 return;
             }
             String mark = CoinUtil.getMintMark(placed);
@@ -170,7 +169,7 @@ public class VillagerListener implements Listener {
                 merchantInv.setItem(matchedSlot, remaining <= 0 ? null : placed.asQuantity(remaining));
                 mintBook.quarantine(player.getUniqueId(), player.getName(), reqType, mark, copies,
                         "wiic:villager_trade", player.getLocation());
-                player.sendMessage(Component.text(MintBook.heldNotice(copies), NamedTextColor.RED));
+                ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>" + MintBook.heldNotice(copies));
                 return;
             }
         }

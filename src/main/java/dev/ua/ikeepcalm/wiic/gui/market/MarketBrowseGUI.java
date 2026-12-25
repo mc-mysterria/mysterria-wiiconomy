@@ -7,6 +7,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.coi.ItemInspector;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -146,9 +147,9 @@ public class MarketBrowseGUI {
                 () -> open(player, filter, cheapest ? ListingDao.Sort.NEWEST : ListingDao.Sort.CHEAPEST, 0));
         if (art.shows("previous")) {
             String here = "You are on page " + (page + 1);
-            menu.turn(art.slots("previous"), "Previous page", here, page > 0 ? null : "This is the first page.",
+            menu.turn(ChatUtil.MARKET, art.slots("previous"), "Previous page", here, page > 0 ? null : "This is the first page.",
                     () -> open(player, filter, sort, page - 1));
-            menu.turn(art.slots("next"), "Next page", here, hasNext ? null : "This is the last page.",
+            menu.turn(ChatUtil.MARKET, art.slots("next"), "Next page", here, hasNext ? null : "This is the last page.",
                     () -> open(player, filter, sort, page + 1));
         }
         menu.open();
@@ -187,7 +188,7 @@ public class MarketBrowseGUI {
                         .addClickHandler(_ -> {
                             if (!Menu.settled(opened)) return;
                             if (latest[0].isBlank()) {
-                                Menu.refuse(player, "Type a name first.");
+                                Menu.refuse(player, ChatUtil.MARKET, "Type a name first.");
                                 return;
                             }
                             Menu.click(player);
