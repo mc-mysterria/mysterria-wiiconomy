@@ -64,9 +64,13 @@ public class GuiUtil {
         return Bukkit.getPluginManager().isPluginEnabled("Nexo");
     }
 
-    /** False for a Bedrock player too: their client cannot draw our glyphs, and Floodgate gives them ids whose upper half is zero. */
+    /**
+     * False for a Bedrock player too: their client cannot draw our glyphs. Floodgate gives them an id whose upper half is
+     * zero; a linked account keeps its Java id and is told by the brand Geyser sends.
+     */
     public static boolean textured(Player player) {
-        return textured() && player.getUniqueId().getMostSignificantBits() != 0;
+        return textured() && player.getUniqueId().getMostSignificantBits() != 0
+                && !"Geyser".equalsIgnoreCase(player.getClientBrandName());
     }
 
     public static Component title(Player player, String template, Map<String, String> extras, int rows) {
