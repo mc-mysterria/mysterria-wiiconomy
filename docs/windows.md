@@ -41,8 +41,8 @@ every pixel. A difference is written to `build/gui-check/<state>.png` as approve
    - The bronze boards `bronze_2` to `bronze_6` are in the common sheet; nothing to do for them.
    - `w.part(name, picture, y, ...)`: an overlay and every y it may stand at; x is free. Make it with
      `leather.plate(w, h)` (facts), `leather.button(w, h, face=, state=)` (`on`, `off`, `held`; faces `leather.GO` and
-     `STOP`), `leather.pic(symbol)`, then `leather.centred`/`words`/`middle` on it and `leather.cut`. Words that never
-     change are painted into the part.
+     `STOP`), `leather.sign` (a button with a symbol), `leather.labelled` (symbol and word), `leather.pic(symbol)`, then
+     `leather.centred`/`words`/`middle` on it and `leather.cut`. Words that never change are painted into the part.
    - `w.words(y, ...)`: the y of every printed line (top of the capitals), `w.plain` for words without a shadow, `w.big`
      for a number at twice the size.
    - Coins, purse, price tag, clock, padlock and the one-row Back are in `win_common.py` at the heights the approved
@@ -52,7 +52,8 @@ every pixel. A difference is written to `build/gui-check/<state>.png` as approve
 3. **`<Name>Art.java`**, no Bukkit in it. `new Art("<name>", "bronze_5")`, draw in painting order, `title(text)` last.
    - `cover(key, part, x, y)` draws a button or reading and gives `key` every slot its picture touches, so nothing painted
      is dead; `area(key, column, row, columns, rows)` does it for a block that is not one part; `put` only draws.
-   - `text`, `centred`, `plain`, `big`, `price(coppets, x, y, colour, gap)` with `priceWidth`; `cut` shortens a name.
+   - `text`, `centred`, `plain`, `big`, `price(coppets, x, y, colour, gap)` with `priceWidth`; `cut` shortens a name, `fit`
+     drops the smallest coins of a balance too long for its plate (the tooltip has all of it; what a click will take is never cut).
    - `item(slot)` for every real item that shows.
    - A purchase, rent or give-up question is a `Dialog`: `new Dialog("x 64", true).terms(Term.price(768, Art.CREAM))
      .purse(balance, null, null).buttons("pay", "cancel").title("Confirm Purchase")`.
@@ -64,16 +65,18 @@ every pixel. A difference is written to `build/gui-check/<state>.png` as approve
    the reading `goods` first, then the item on `Dialog.GOODS`.
 
 What `Menu` does for you: invisible items, tooltip style, no italics, the plain chest, a click sound, left and right
-clicks only, on the next tick, none in the first 300 ms, the unchanged-title guard of `redraw`, and `everySecond`, which
-ends when the window closes, the player quits or the plugin stops.
+clicks only, on the next tick, none in the first 300 ms, and the unchanged-title guard of `redraw`. `decide` is the button
+that moves money or gives something up: one click only, and none before `confirm-arm-ms`. `turn` is a page key.
 
 What the click still does:
 
 - Check everything again (price, balance, limit, stock, the stack in the bag). `Menu.refuse(player, reason)` for a no;
   a button painted locked is `menu.locked`, or a normal `button` when the server's own refusal already says why.
-- `menu.finish()` before it moves money or opens another window: no second click counts, and closing the window no longer
-  runs `onClose`.
-- Come back from anything slow only if `Menu.current(player)` is still the window from the click (`VaultGUI.ifStillIn`).
+- `menu.finish()` before it opens another window (`decide` has done it): no second click counts, and closing the window no
+  longer runs `onClose`.
+- Whatever waits for the database or the balance remembers `Menu.here(player)` first and shows nothing once `Menu.left`
+  says the player is elsewhere, so the first of several clicks wins and nobody is pulled back.
+- An `onClose` that goes back uses `Menu.comeBack`: InvUI refuses to open a window while it closes one.
 
 ## The Builders' Market
 
@@ -84,10 +87,8 @@ What the click still does:
   pay and after a purchase, off the main thread; `PurchaseService` never trusts it.
 - The quantity changes in the open window (`Menu.redraw`), so fast clicks on + and - all count.
 - A locked way to pay looks again when clicked: a player who got the money meanwhile is asked anew.
-- A balance too long for its plate loses its smallest coins (`ShopArt.fit`), its tooltip has all of it. What a purchase
-  costs is never rounded.
 - The two anvils (search, "Type") are the game's own window and were not redrawn. Closing the search leads back to the
-  categories; closing any other window of the shop ends the visit.
+  categories and closing the question to the quantity; closing any other window of the shop ends the visit.
 
 ## The vault
 
@@ -106,16 +107,13 @@ What the click still does:
 | The renter's own stall | `StallArt.java` | `PlotManageGUI.java` |
 | Buy, deal, rent and give-up questions | `MarketQuestions.java` | `ListingDetailGUI`, `DealerGUI`, `PlotManageGUI` |
 
-- `MarketMenus.java` holds what they share. Whatever waits for the database or the balance remembers `here(player)` first
-  and shows nothing once `left` says the player is elsewhere, so the first of several clicks wins. An `onClose` that goes
-  back uses `comeBack`: InvUI refuses to open a window while it closes one.
+- `MarketMenus.java` holds what they share: reading the balance, the purse, the goods' tooltip, Yes and Cancel.
 - A question's Yes that is painted locked is still a normal button: the server refuses it with its own message.
 - The shelves' eight tabs are painted. A new category in `market.yml` needs a sign in `win_browse.TABS` and
   `BrowseArt.TABS`; until then its goods show only under "All goods" and in the search.
 - The dealer shows five offers. With more (`offers-per-rotation` allows nine) an arrow turns to the others and the last
   row says the time beside a clock instead of "New in"; no approved picture shows this state.
 - "Runs out in" starts 24 hours before the rent ends (`StallArt.WARNING_MS`); "lost in" is the rest of the grace.
-- A purse too long for its plate is painted without its smallest coins; its tooltip has all of it.
 - Not redrawn, still on the old boards: the list of stalls, the search field, the Informant, the Broker and his price
   window, own listings, stash, ledger and courier post.
 - No longer read from `market.yml`: `detail-gui`, the `title`, `background` and buttons of `browse-gui` and `dealer-gui`,
