@@ -9,16 +9,16 @@ import dev.ua.ikeepcalm.wiic.domain.money.service.CoinDesk;
 import dev.ua.ikeepcalm.wiic.domain.money.service.CoinSwitch;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MintBook;
 import dev.ua.ikeepcalm.wiic.domain.money.service.MoneyLedger;
+import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.*;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
-import xyz.xenondevs.invui.gui.Gui;
-import xyz.xenondevs.invui.item.Item;
+import org.bukkit.inventory.PlayerInventory;
 import xyz.xenondevs.invui.window.Window;
 
 import java.math.BigDecimal;
@@ -26,32 +26,18 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 /**
- * Vault GUI — shows the player's stored wallet balance and actionable inventory items.
- *
- * <p>Configured via {@code vault-gui} in {@code config.yml}:
- * <ul>
- *   <li>{@code title}                  — MiniMessage title (supports custom-texture chars)</li>
- *   <li>{@code background}             — Material name for the backdrop pane</li>
- *   <li>{@code items.*}                — Static items (e.g. {@code balance}) with standard
- *       item config keys; {@code name}/{@code lore} support {@code %balance%}</li>
- *   <li>{@code wallet-coins-start}     — {@code [x, y]} start slot for wallet coins (fills right)</li>
- *   <li>{@code inventory-items-start}  — {@code [x, y]} start slot for player items (7 a row, fills down)</li>
- * </ul>
- *
- * <p>Layout with defaults ({@code wallet-coins-start: [3,0]}, {@code inventory-items-start: [1,1]}):
- * <pre>
- *   Row 0:  # [balance] # [VerlDor] [Lick] [Coppet] # # #
- *   Row 1:  # [item₁] … [item₇] #
- *   Row 2:  # [item₈] … [item₁₄] #
- * </pre>
+ * The vault: a card per coin in the wallet to take it out, the bag's coins to put in and its ores to sell.
+ * {@link VaultArt} draws it (docs/windows.md). Taking out, putting in and selling each ask first, in {@link ActionGUI}
+ * and {@link SellingGUI}.
  */
 public class VaultGUI {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
+    private static final String[] NAMES = {"Verl Dors", "Licks", "Coppets"};    // in the order of VaultArt.METALS
+    private static final String GONE = "That stack is no longer in your bag.";
+    private static final int STORAGE = 36;                                      // armour and off-hand slots follow
 
     private final PriceAppraiser priceAppraiser;
     private final SoldItemsManager soldItemsManager;
@@ -62,265 +48,238 @@ public class VaultGUI {
     }
 
     public void openVault(Player player, Runnable onClose) {
-        Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> openVaultSync(player, onClose));
+        Window from = Menu.current(player);
+        VaultUtil.getWalletData(player.getUniqueId()).thenAccept(data ->
+                Bukkit.getScheduler().runTask(WIIC.INSTANCE, () ->
+                        ifStillIn(from, player, () -> show(player, data, onClose), onClose)));
     }
 
-    private void openVaultSync(Player player, Runnable onClose) {
-        ConfigurationSection config = WIIC.INSTANCE.getConfig().getConfigurationSection("vault-gui");
-        if (config == null) {
-            player.sendMessage(MM.deserialize("<red>Configuration for 'vault-gui' is missing in config.yml!"));
+    /** Runs {@code next} only if the player's window is still {@code from}: nobody who closed it is pulled back in. */
+    private static void ifStillIn(Window from, Player player, Runnable next, Runnable onClose) {
+        (player.isConnected() && Menu.current(player) == from ? next : onClose).run();
+    }
+
+    private void show(Player player, WalletData data, Runnable onClose) {
+        PlayerInventory bag = player.getInventory();
+        List<Integer> coins = new ArrayList<>();
+        List<Integer> sellables = new ArrayList<>();
+        ItemStack[] contents = bag.getContents();
+        for (int i = 0; i < contents.length; i++) {
+            if (contents[i] == null || contents[i].isEmpty()) continue;
+            if (CoinUtil.isCoin(contents[i])) coins.add(i);
+            else if (priceAppraiser.appraise(contents[i]) > 0) sellables.add(i);
+        }
+
+        long[] wallet = {data.getVerlDors(), data.getLicks(), data.getCoppets()};
+        VaultArt vault = new VaultArt(new VaultArt.State(theme(player), wallet, coins.size(), sellables.size(), coinState(player)));
+        Art art = vault.art;
+        Menu menu = new Menu(player, art, VaultArt.TITLE);
+        menu.onClose(() -> Bukkit.getScheduler().runTaskLater(WIIC.INSTANCE, onClose, 5L));
+
+        for (int i = 0; i < wallet.length; i++) {
+            String metal = VaultArt.METALS[i];
+            int count = (int) wallet[i];
+            if (count <= 0) {
+                menu.locked(art.slots(metal), Menu.tip(CoinUtil.getCoin(metal, 1), NAMES[i], "None in your wallet"),
+                        "You have no " + NAMES[i] + " in your wallet.");
+                continue;
+            }
+            menu.button(art.slots(metal), Menu.tip(CoinUtil.getCoin(metal, Math.min(count, 64)), NAMES[i], "In your wallet: <#fff9e6>" + count,
+                    "Click to take them out"), () -> takeOut(menu, player, metal, count, onClose));
+        }
+
+        if (!coins.isEmpty()) {
+            menu.reading(art.slots("put_in"), Menu.tip(Material.HOPPER, "Coins in your bag", "Click a stack to put it in your wallet"));
+            more(menu, art, "put_in_more", coins.size() - vault.coinSlots.length);
+        }
+        if (!sellables.isEmpty()) {
+            menu.reading(art.slots("sell"), Menu.tip(Material.EMERALD, "Sell from your bag", "Click a stack to have it appraised"));
+            more(menu, art, "sell_more", sellables.size() - vault.sellSlots.length);
+        }
+        for (int i = 0; i < vault.coinSlots.length; i++) {
+            int slot = coins.get(i);
+            ItemStack stack = contents[slot].clone();
+            menu.item(vault.coinSlots[i], stack, () -> putIn(menu, player, slot, stack, onClose));
+        }
+        for (int i = 0; i < vault.sellSlots.length; i++) {
+            int slot = sellables.get(i);
+            ItemStack stack = contents[slot].clone();
+            menu.item(vault.sellSlots[i], stack, () -> appraise(menu, player, slot, stack, onClose));
+        }
+        if (art.shows("empty")) {
+            menu.reading(art.slots("empty"), Menu.tip(Material.PAPER, "Nothing to put in or sell",
+                    "Coins and ores from your bag show here"));
+        }
+
+        menu.button(art.slots("back"), Menu.tip(Material.ARROW, "Back", "To your wallet"), () -> {
+            menu.finish();
+            new WalletGUI(priceAppraiser, soldItemsManager).reopen(player, onClose);
+        });
+        menu.reading(art.slots("total"), Menu.tip(Material.BUNDLE, "Your balance",
+                "<#fff9e6>" + VaultArt.spaced(vault.total) + "</#fff9e6> coppets in your wallet"));
+        if (art.shows("tidy")) {
+            menu.button(art.slots("tidy"), Menu.tip(Material.GOLD_NUGGET, "Tidy coins",
+                    "Combine coin stacks into fresh stacks under today's mark."), () -> {
+                if (refusesCoins(player, true)) return;
+                menu.finish();
+                tidyCoins(player, onClose);
+            });
+        }
+        menu.open();
+    }
+
+    private static void more(Menu menu, Art art, String key, int stacks) {
+        if (art.shows(key)) menu.reading(art.slots(key), Menu.tip(Material.PAPER, "+" + stacks + " more", "Still in your bag"));
+    }
+
+    /** The leather of the player's wallet theme, told by the glyph its vault had in the config. */
+    private static String theme(Player player) {
+        String title = WalletConfig.getThemeString(player.getUniqueId(), "vault-title", "");
+        return title.contains("golden") ? "golden" : title.contains("black") ? "black" : "bronze";
+    }
+
+    private static VaultArt.Coins coinState(Player player) {
+        CoinSwitch coinSwitch = WIIC.INSTANCE.getCoinSwitch();
+        if (coinSwitch != null && !coinSwitch.isEnabled()) return VaultArt.Coins.OFF;
+        MintBook mintBook = WIIC.INSTANCE.getMintBook();
+        return mintBook != null && mintBook.isPlayerHeld(player.getUniqueId()) ? VaultArt.Coins.HELD : VaultArt.Coins.ON;
+    }
+
+    private void takeOut(Menu menu, Player player, String metal, int count, Runnable onClose) {
+        if (refusesCoins(player, true)) return;
+        if (player.getInventory().firstEmpty() == -1) {
+            Menu.refuse(player, "Your inventory is full!");
             return;
         }
-
-        WalletData data = VaultUtil.getWalletData(player.getUniqueId()).join();
-
-        // Normalise currency tiers before display
-        while (data.getLicks() >= 64) {
-            data.setLicks(data.getLicks() - 64);
-            data.setVerlDors(data.getVerlDors() + 1);
-        }
-        while (data.getCoppets() >= 64) {
-            data.setCoppets(data.getCoppets() - 64);
-            data.setLicks(data.getLicks() + 1);
-        }
-
-        // Wallet coins — up to 3 denominations (VerlDor, Lick, Coppet)
-        List<ItemStack> walletCoins = new ArrayList<>();
-        if (data.getVerlDors() > 0) walletCoins.add(CoinUtil.getVerlDor(data.getVerlDors()));
-        if (data.getLicks() > 0) walletCoins.add(CoinUtil.getLick(data.getLicks()));
-        if (data.getCoppets() > 0) walletCoins.add(CoinUtil.getCoppet(data.getCoppets()));
-
-        // Player inventory — coins first (deposit), then sellable items (sell)
-        List<ItemStack> coins = new ArrayList<>();
-        List<ItemStack> sellables = new ArrayList<>();
-        for (ItemStack stack : player.getInventory().getContents()) {
-            if (stack == null || stack.getType() == Material.AIR) continue;
-            if (CoinUtil.isCoin(stack)) coins.add(stack);
-            else if (priceAppraiser.appraise(stack) > 0) sellables.add(stack);
-        }
-        List<ItemStack> inventoryItems = new ArrayList<>(coins);
-        inventoryItems.addAll(sellables);
-
-        // Flag prevents onClose running when navigating to ActionGUI / SellingGUI
-        boolean[] actionClose = {false};
-
-        // Build 3-row GUI — all slots start as the configured background pane
-        Material bg = WalletConfig.getThemeBackground(player.getUniqueId(), GuiUtil.backgroundMaterial(config));
-        Gui gui = Gui.builder()
-                .setStructure(
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #")
-                .addIngredient('#', GuiUtil.emptyPane(bg))
-                .build();
-
-        // -- Static config-driven items (e.g. balance header) --
-        ConfigurationSection items = config.getConfigurationSection("items");
-        if (items != null) {
-            for (String key : items.getKeys(false)) {
-                ConfigurationSection section = items.getConfigurationSection(key);
-                if (section == null) continue;
-                int slot = GuiUtil.itemSlot(section);
-                if (slot < 0 || slot >= 27) continue;
-                ItemStack item = GuiUtil.createConfigItem(section, player);
-                gui.setItem(slot, Item.builder().setItemProvider(item).build());
+        menu.finish();
+        new ActionGUI(player, CoinUtil.getCoin(metal, count), new ActionGUI.ConfirmationCallback() {
+            @Override
+            public void onConfirm(ItemStack confirmed) {
+                if (refusesCoins(player, true)) {
+                    openVault(player, onClose);
+                    return;
+                }
+                // Debit first, mint mark second, hand over third. The balance is the
+                // real money and the coin is only a token for it, so the coin must
+                // never exist before the coppets behind it are gone and recorded in
+                // the mint book.
+                ItemStack snapshot = confirmed.clone();
+                CoinDesk desk = WIIC.INSTANCE.getCoinDesk();
+                desk.run(player, () -> {
+                    ItemStack minted = withdraw(player, snapshot);
+                    return () -> {
+                        if (minted != null) desk.handOver(player, List.of(minted));
+                    };
+                }, backHere(player, onClose));
             }
+
+            @Override
+            public void onCancel() {
+                openVault(player, onClose);
+            }
+        }, onClose).open();
+    }
+
+    private void putIn(Menu menu, Player player, int slot, ItemStack stack, Runnable onClose) {
+        if (refusesCoins(player, false) || changed(menu, player, slot, stack, onClose)) return;
+        menu.finish();
+        new ActionGUI(player, stack, new ActionGUI.ConfirmationCallback() {
+            @Override
+            public void onConfirm(ItemStack confirmed) {
+                if (refusesCoins(player, false) || !takeFromBag(player, confirmed)) {
+                    openVault(player, onClose);
+                    return;
+                }
+                Location at = player.getLocation();
+                WIIC.INSTANCE.getCoinDesk().run(player, () -> deposit(player, confirmed, at), backHere(player, onClose));
+            }
+
+            @Override
+            public void onCancel() {
+                openVault(player, onClose);
+            }
+        }, onClose).open();
+    }
+
+    private void appraise(Menu menu, Player player, int slot, ItemStack stack, Runnable onClose) {
+        if (!player.getInventory().getItemInOffHand().isEmpty()) {
+            Menu.refuse(player, "You must have an empty off-hand to perform this action!");
+            return;
         }
+        if (changed(menu, player, slot, stack, onClose)) return;
+        menu.finish();
+        new SellingGUI(player, stack, new SellingGUI.ConfirmationCallback() {
+            @Override
+            public void onConfirm(ItemStack confirmed) {
+                if (!takeFromBag(player, confirmed)) {
+                    openVault(player, onClose);
+                    return;
+                }
+                Runnable back = backHere(player, onClose);
+                Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
+                    sell(player, confirmed);
+                    Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
+                        // paid already: a crash must not hand the sold goods back
+                        if (player.isConnected()) player.saveData();
+                        back.run();
+                    });
+                });
+            }
 
-        // -- Wallet coins (withdrawal) --
-        int coinStart = GuiUtil.slotIndex(config, "wallet-coins-start");
-        if (coinStart < 0) coinStart = 3; // default: col 3, row 0
-        for (int i = 0; i < walletCoins.size() && i < 5; i++) {
-            final ItemStack coin = walletCoins.get(i);
-            final int slotIdx = coinStart + i;
-            if (slotIdx >= 27) break;
-            gui.setItem(slotIdx, Item.builder()
-                    .setItemProvider(coin)
-                    .addClickHandler(click -> {
-                        ClickType clickType = click.clickType();
-                        if (!clickType.isLeftClick() && !clickType.isRightClick()) return;
-                        if (actionClose[0]) return;
-                        if (!checkCoinsAllowed(player, true)) return;
-                        if (player.getInventory().firstEmpty() == -1) {
-                            player.sendMessage(MM.deserialize("<red>Your inventory is full!"));
-                            return;
-                        }
-                        actionClose[0] = true;
-                        new ActionGUI(player, coin, new ActionGUI.ConfirmationCallback() {
-                            @Override
-                            public void onConfirm(ItemStack confirmed) {
-                                if (!checkCoinsAllowed(player, true)) {
-                                    openVault(player, onClose);
-                                    return;
-                                }
-                                // Debit first, mint mark second, hand over third. The balance is the
-                                // real money and the coin is only a token for it, so the coin must
-                                // never exist before the coppets behind it are gone and recorded in
-                                // the mint book.
-                                ItemStack snapshot = confirmed.clone();
-                                CoinDesk desk = WIIC.INSTANCE.getCoinDesk();
-                                desk.run(player, () -> {
-                                    ItemStack minted = withdraw(player, snapshot);
-                                    return () -> {
-                                        if (minted != null) desk.handOver(player, List.of(minted));
-                                    };
-                                }, () -> openVault(player, onClose));
-                            }
+            @Override
+            public void onCancel() {
+                openVault(player, onClose);
+            }
+        }, priceAppraiser, soldItemsManager, onClose).open();
+    }
 
-                            @Override
-                            public void onCancel() {
-                                openVault(player, onClose);
-                            }
-                        }, onClose).open();
-                    })
-                    .build());
+    /** Back to the vault when the money has moved, if the player still waits in the window they clicked. */
+    private Runnable backHere(Player player, Runnable onClose) {
+        Window from = Menu.current(player);
+        return () -> ifStillIn(from, player, () -> openVault(player, onClose), onClose);
+    }
+
+    /** The bag no longer holds what the vault shows in that slot, or it lies where it cannot be taken from. */
+    private boolean changed(Menu menu, Player player, int slot, ItemStack shown, Runnable onClose) {
+        if (!shown.equals(player.getInventory().getItem(slot))) {
+            Menu.refuse(player, GONE);
+            menu.finish();
+            openVault(player, onClose);
+            return true;
         }
-
-        // -- Tidy coins button (merges mixed-day stacks into today's mint mark) --
-        int tidySlot = config.getInt("tidy-slot", 8);
-        if (!coins.isEmpty() && tidySlot >= 0 && tidySlot < 27) {
-            ItemStack tidyIcon = new ItemStack(Material.GOLD_NUGGET);
-            tidyIcon.editMeta(meta -> {
-                meta.displayName(MM.deserialize("<gold>ᴛɪᴅʏ ᴄᴏɪɴs")
-                        .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
-                meta.lore(List.of(
-                        MM.deserialize("<gray>Combine coin stacks into fresh stacks under today's mark.")
-                                .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)
-                ));
-            });
-            gui.setItem(tidySlot, Item.builder()
-                    .setItemProvider(tidyIcon)
-                    .addClickHandler(_ -> {
-                        if (actionClose[0]) return;
-                        if (!checkCoinsAllowed(player, true)) return;
-                        actionClose[0] = true;
-                        tidyCoins(player, onClose);
-                    })
-                    .build());
+        if (slot >= STORAGE) {
+            Menu.refuse(player, "Move that stack into your bag first.");
+            return true;
         }
+        return false;
+    }
 
-        // -- Player inventory items (deposit coins / sell items) --
-        int invStart = GuiUtil.slotIndex(config, "inventory-items-start");
-        if (invStart < 0) invStart = 10; // default: col 1, row 1
-        for (int i = 0; i < inventoryItems.size(); i++) {
-            final ItemStack invItem = inventoryItems.get(i);
-            final boolean isCoin = CoinUtil.isCoin(invItem);
-            final int slotIdx = invStart + i / 7 * 9 + i % 7;
-            if (slotIdx >= 27) break;
-            gui.setItem(slotIdx, Item.builder()
-                    .setItemProvider(invItem)
-                    .addClickHandler(_ -> {
-                        if (actionClose[0]) return;
-                        if (isCoin && !checkCoinsAllowed(player, false)) return;
-                        actionClose[0] = true;
-
-                        if (isCoin) {
-                            new ActionGUI(player, invItem, new ActionGUI.ConfirmationCallback() {
-                                @Override
-                                public void onConfirm(ItemStack confirmed) {
-                                    if (!checkCoinsAllowed(player, false)) {
-                                        openVault(player, onClose);
-                                        return;
-                                    }
-                                    // Clone before removeItem, which mutates the input stack's amount to the leftover
-                                    ItemStack snapshot = confirmed.clone();
-                                    // removeItem can consume a partial stack even when it reports leftovers.
-                                    if (!player.getInventory().containsAtLeast(snapshot, snapshot.getAmount())) {
-                                        openVault(player, onClose);
-                                        return;
-                                    }
-                                    Map<Integer, ItemStack> notRemoved = player.getInventory().removeItem(confirmed);
-                                    if (!notRemoved.isEmpty()) {
-                                        // Item was dropped before confirming — abort to prevent free deposit
-                                        openVault(player, onClose);
-                                        return;
-                                    }
-                                    org.bukkit.Location at = player.getLocation();
-                                    WIIC.INSTANCE.getCoinDesk().run(player, () -> deposit(player, snapshot, at),
-                                            () -> openVault(player, onClose));
-                                }
-
-                                @Override
-                                public void onCancel() {
-                                    openVault(player, onClose);
-                                }
-                            }, onClose).open();
-                        } else {
-                            if (player.getInventory().getItemInOffHand().getType() != Material.AIR) {
-                                player.sendMessage(MM.deserialize("<red>You must have an empty off-hand to perform this action!"));
-                                actionClose[0] = false;
-                                return;
-                            }
-                            new SellingGUI(player, invItem, new SellingGUI.ConfirmationCallback() {
-                                @Override
-                                public void onConfirm(ItemStack confirmed) {
-                                    // Clone before removeItem, which may modify the input stack's amount to 0
-                                    ItemStack snapshot = confirmed.clone();
-                                    // removeItem can consume a partial stack even when it reports leftovers.
-                                    if (!player.getInventory().containsAtLeast(snapshot, snapshot.getAmount())) {
-                                        openVault(player, onClose);
-                                        return;
-                                    }
-                                    Map<Integer, ItemStack> notRemoved = player.getInventory().removeItem(confirmed);
-                                    if (!notRemoved.isEmpty()) {
-                                        // Item was dropped before confirming — abort to prevent free sell
-                                        openVault(player, onClose);
-                                        return;
-                                    }
-                                    Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
-                                        sell(player, snapshot);
-                                        Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
-                                            // paid already: a crash must not hand the sold goods back
-                                            if (player.isConnected()) player.saveData();
-                                            openVault(player, onClose);
-                                        });
-                                    });
-                                }
-
-                                @Override
-                                public void onCancel() {
-                                    openVault(player, onClose);
-                                }
-                            }, priceAppraiser, soldItemsManager, onClose).open();
-                        }
-                    })
-                    .build());
-        }
-
-        String titleStr = WalletConfig.getThemeString(
-                player.getUniqueId(), "vault-title", config.getString("title", ""));
-
-        Bukkit.getScheduler().runTask(WIIC.INSTANCE, () ->
-                Window.builder()
-                        .setViewer(player)
-                        .setUpperGui(gui)
-                        .setTitle(GuiUtil.title(player, titleStr, Map.of(), gui.getHeight()))
-                        .addCloseHandler(_ -> {
-                            if (!actionClose[0]) {
-                                Bukkit.getScheduler().runTaskLaterAsynchronously(WIIC.INSTANCE, onClose, 5L);
-                            }
-                            actionClose[0] = false;
-                        })
-                        .build()
-                        .open());
+    /** Takes exactly {@code stack} out of the bag, or nothing: what is not there is neither paid in nor sold. */
+    private static boolean takeFromBag(Player player, ItemStack stack) {
+        PlayerInventory bag = player.getInventory();
+        // removeItem takes a part of the stack even when it reports leftovers, so ask first; it also changes its argument
+        if (bag.containsAtLeast(stack, stack.getAmount()) && bag.removeItem(stack.clone()).isEmpty()) return true;
+        Menu.refuse(player, GONE);
+        return false;
     }
 
     // -------------------------------------------------------------------------
     // Economy operations
     // -------------------------------------------------------------------------
 
-    private boolean checkCoinsAllowed(Player player, boolean checkPlayerHold) {
+    /** Tells the player why coins cannot move now; {@code taking} also asks for a staff hold. */
+    private static boolean refusesCoins(Player player, boolean taking) {
         CoinSwitch coinSwitch = WIIC.INSTANCE.getCoinSwitch();
         if (coinSwitch != null && !coinSwitch.isEnabled()) {
-            player.sendMessage(MM.deserialize("<red>Coin transactions are temporarily disabled. Your wallet balance, /pay, and shops still work."));
-            return false;
+            Menu.refuse(player, "Coin transactions are temporarily disabled. Your wallet balance, /pay, and shops still work.");
+            return true;
         }
         MintBook mintBook = WIIC.INSTANCE.getMintBook();
-        if (checkPlayerHold && mintBook != null && mintBook.isPlayerHeld(player.getUniqueId())) {
-            player.sendMessage(MM.deserialize("<red>Your coin withdrawals are currently on hold while staff review a coin hold."));
-            return false;
+        if (taking && mintBook != null && mintBook.isPlayerHeld(player.getUniqueId())) {
+            Menu.refuse(player, "Your coin withdrawals are currently on hold while staff review a coin hold.");
+            return true;
         }
-        return true;
+        return false;
     }
 
     private void tidyCoins(Player player, Runnable onClose) {
@@ -336,11 +295,11 @@ public class VaultGUI {
             openVault(player, onClose);
             return;
         }
-        org.bukkit.Location at = player.getLocation();
-        WIIC.INSTANCE.getCoinDesk().run(player, () -> tidy(player, removed, at), () -> openVault(player, onClose));
+        Location at = player.getLocation();
+        WIIC.INSTANCE.getCoinDesk().run(player, () -> tidy(player, removed, at), backHere(player, onClose));
     }
 
-    private Runnable tidy(Player player, List<ItemStack> removed, org.bukkit.Location at) {
+    private Runnable tidy(Player player, List<ItemStack> removed, Location at) {
         MintBook mintBook = WIIC.INSTANCE.getMintBook();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         long validCoppets = 0;
@@ -397,7 +356,7 @@ public class VaultGUI {
     }
 
     /** @return what is left to do on the main thread */
-    private Runnable deposit(Player player, ItemStack item, org.bukkit.Location at) {
+    private Runnable deposit(Player player, ItemStack item, Location at) {
         String coinType = CoinUtil.coinType(item);
         if (coinType == null) return () -> {};
         long unitValue = CoinUtil.coinValue(coinType);

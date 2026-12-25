@@ -4,6 +4,7 @@ import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -91,6 +92,7 @@ public class WalletGUI {
                         gui.setItem(slot, Item.builder()
                                 .setItemProvider(item)
                                 .addClickHandler(_ -> {
+                                    if (!callOnClose[0]) return;
                                     callOnClose[0] = false;
                                     new VaultGUI(priceAppraiser, soldItemsManager).openVault(player, onClose);
                                 })
@@ -100,6 +102,7 @@ public class WalletGUI {
                         gui.setItem(slot, Item.builder()
                                 .setItemProvider(item)
                                 .addClickHandler(_ -> {
+                                    if (!callOnClose[0]) return;
                                     callOnClose[0] = false;
                                     new SettingsGUI(player, () -> reopen(player, onClose)).open();
                                 })
@@ -128,13 +131,17 @@ public class WalletGUI {
 
     /**
      * Re-fetches the player's balance asynchronously and reopens the wallet GUI.
-     * Used by SettingsGUI to navigate back after a theme change.
+     * Used by SettingsGUI to navigate back after a theme change, and by the vault's Back.
      */
     public void reopen(Player player, Runnable onClose) {
+        Window from = Menu.current(player);
         Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
             if (WIIC.getEcon() == null) return;
             BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId());
-            Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> open(player, balance, onClose));
+            Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
+                if (Menu.current(player) == from) open(player, balance, onClose);
+                else onClose.run();
+            });
         });
     }
 

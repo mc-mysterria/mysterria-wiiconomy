@@ -2,6 +2,7 @@ package dev.ua.ikeepcalm.wiic.gui;
 
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -61,6 +62,7 @@ public class ActionGUI {
 
         // Guard against processing a click while async work is already in flight
         boolean[] acted = {false};
+        long opened = System.nanoTime();
 
         // Preview — show the actual item as-is (its own name/lore describe it)
         int previewSlot = config != null ? GuiUtil.slotIndex(config, "preview-slot") : 13;
@@ -77,8 +79,9 @@ public class ActionGUI {
                 gui.setItem(slot, Item.builder()
                         .setItemProvider(btn)
                         .addClickHandler(_ -> {
-                            if (acted[0]) return;
+                            if (acted[0] || !Menu.settled(opened)) return;
                             acted[0] = true;
+                            Menu.click(player);
                             callback.onConfirm(item);
                         })
                         .build());
@@ -93,8 +96,9 @@ public class ActionGUI {
                 gui.setItem(slot, Item.builder()
                         .setItemProvider(btn)
                         .addClickHandler(_ -> {
-                            if (acted[0]) return;
+                            if (acted[0] || !Menu.settled(opened)) return;
                             acted[0] = true;
+                            Menu.click(player);
                             callback.onCancel();
                         })
                         .build());

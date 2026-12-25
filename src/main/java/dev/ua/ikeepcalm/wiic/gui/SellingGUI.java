@@ -4,6 +4,7 @@ import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -86,6 +87,7 @@ public class SellingGUI {
                 .build();
 
         boolean[] acted = {false};
+        long opened = System.nanoTime();
 
         // Lore strings — configurable with sensible defaults
         String separator = canSell
@@ -122,8 +124,13 @@ public class SellingGUI {
                 gui.setItem(slot, Item.builder()
                         .setItemProvider(btn)
                         .addClickHandler(_ -> {
-                            if (acted[0] || !canSell) return;
+                            if (acted[0] || !Menu.settled(opened)) return;
+                            if (!canSell) {
+                                Menu.refuse(player, appraisal <= 0 ? "That cannot be sold." : "That is over your daily selling limit.");
+                                return;
+                            }
                             acted[0] = true;
+                            Menu.click(player);
                             callback.onConfirm(item);
                         })
                         .build());
@@ -138,8 +145,9 @@ public class SellingGUI {
                 gui.setItem(slot, Item.builder()
                         .setItemProvider(btn)
                         .addClickHandler(_ -> {
-                            if (acted[0]) return;
+                            if (acted[0] || !Menu.settled(opened)) return;
                             acted[0] = true;
+                            Menu.click(player);
                             callback.onCancel();
                         })
                         .build());

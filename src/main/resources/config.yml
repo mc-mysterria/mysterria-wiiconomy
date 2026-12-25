@@ -62,27 +62,6 @@ wallet-gui:
         - "<#5555FF>ʜᴇʀᴇ"
       item-model: "wallet:discord"
 
-# Vault GUI — balance overview and coin/item interactions
-# Slots use [col, row] notation (0-based). The GUI is 3 rows × 9 cols.
-#   wallet-coins-start:    start slot for wallet coins (VerlDor → Lick → Coppet), fills right
-#   inventory-items-start: start slot for actionable player inventory items, 7 a row, fills down
-vault-gui:
-  title: "ʏᴏᴜʀ ᴠᴀᴜʟᴛ"
-  background: NONE
-  wallet-coins-start: [2, 0]
-  inventory-items-start: [1, 1]
-  items:
-    balance:
-      slot: [1, 0]
-      material: GOLD_INGOT
-      name: "<#FFD700>ʙᴀʟᴀɴᴄᴇ"
-      lore:
-        - "<gray>sᴛᴏʀᴇᴅ: <#FFD700>%balance%"
-        - ""
-        - "<gray>ᴄʟɪᴄᴋ ᴀ ᴄᴏɪɴ ᴛᴏ ᴡɪᴛʜᴅʀᴀᴡ"
-        - "<gray>ᴄʟɪᴄᴋ ᴀ ʙᴀɢ ɪᴛᴇᴍ ᴛᴏ sᴇʟʟ"
-      item-model: "wallet:balance"
-
 # Action GUI — deposit / withdrawal confirmation
 # preview-slot: [col, row] for the coin preview item
 action-gui:
