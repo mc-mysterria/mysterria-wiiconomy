@@ -61,8 +61,9 @@ every pixel. A difference is written to `build/gui-check/<state>.png` as approve
    pictures, and further states until every glyph is used and the longest numbers are in.
 5. **The window**: `Menu menu = new Menu(player, art, plainTitle)`, then `button`, `locked`, `reading` with
    `art.slots(key)` and `Menu.tip(material, name, lore...)`, `item(slot, stack, action)`, `menu.open()`. `material` is what
-   a Bedrock player or a server without Nexo sees. Tips are MiniMessage: escape what players typed. In a `Dialog` set
-   the reading `goods` first, then the item on `Dialog.GOODS`.
+   a Bedrock player (told by the id or, with a linked account, by the brand `Geyser`) or a server without Nexo sees.
+   Tips are MiniMessage: escape what players typed. In a `Dialog` set the reading `goods` first, then the item on
+   `Dialog.GOODS`.
 
 What `Menu` does for you: invisible items, tooltip style, no italics, the plain chest, a click sound, left and right
 clicks only, on the next tick, none in the first 300 ms, and the unchanged-title guard of `redraw`. `decide` is the button
@@ -111,6 +112,7 @@ What the click still does:
 - A question's Yes that is painted locked is still a normal button: the server refuses it with its own message.
 - The shelves' eight tabs are painted. A new category in `market.yml` needs a sign in `win_browse.TABS` and
   `BrowseArt.TABS`; until then its goods show only under "All goods" and in the search.
+- The sort button orders every view, a search and the Informant's too; a pathway's other order is lowest sequence first.
 - The dealer shows five offers. With more (`offers-per-rotation` allows nine) an arrow turns to the others and the last
   row says the time beside a clock instead of "New in"; no approved picture shows this state.
 - "Runs out in" starts 24 hours before the rent ends (`StallArt.WARNING_MS`); "lost in" is the rest of the grace.
