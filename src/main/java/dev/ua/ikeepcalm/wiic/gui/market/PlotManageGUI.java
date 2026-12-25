@@ -5,6 +5,9 @@ import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.plots.model.PlotRegion;
 import dev.ua.ikeepcalm.wiic.domain.agora.plots.model.PlotRental;
 import dev.ua.ikeepcalm.wiic.domain.agora.plots.service.PlotService;
+import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -13,6 +16,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import xyz.xenondevs.invui.gui.Gui;
@@ -27,13 +31,12 @@ import java.util.Map;
  * The Plot Warden's board: every configured prestige plot with its status, and the
  * rent / upkeep / hand-back actions for the viewer's own stall.
  *
- * <p>Three screens, each its own window (list → rent confirmation → manage). None of
- * them installs a close handler: these screens re-open one another, and a
- * back-on-close handler would fire on every hop and bounce the player out.
+ * <p>Each screen is its own window (list → rent question, or list → own stall → give-up
+ * question), and closing one closes the board. {@link StallArt} and {@link MarketQuestions}
+ * draw all but the list (docs/windows.md).
  *
  * <p>Configured via {@code plot-gui} in {@code market.yml}: {@code title},
- * {@code background}, {@code items.back}, {@code items.confirm}, {@code items.cancel},
- * {@code items.extend}, {@code items.release}, and the {@code lore.available} /
+ * {@code background}, {@code items.back}, and the {@code lore.available} /
  * {@code lore.yours} / {@code lore.taken} templates ({@code %plot% %price% %period%
  * %renter% %expires%}).
  */
@@ -43,11 +46,7 @@ public class PlotManageGUI {
     private static final int CONTENT_START = 9;
     private static final int CONTENT_END = 44;
     private static final int BACK_SLOT = 0;
-    private static final int PREVIEW_SLOT = 13;
-    private static final int CONFIRM_SLOT = 29;
-    private static final int CANCEL_SLOT = 33;
-    private static final int EXTEND_SLOT = 29;
-    private static final int RELEASE_SLOT = 33;
+    private static final long DAY_MS = 24L * 60 * 60 * 1000;
 
     private final MarketServices services;
     private final Runnable onBack;
@@ -83,10 +82,12 @@ public class PlotManageGUI {
                 .addIngredient('#', GuiUtil.emptyPane(bg))
                 .build();
 
+        long opened = System.nanoTime();
         gui.setItem(BACK_SLOT, MarketBrowseGUI.configButton(config, "items.back", player,
-                Material.ARROW, "<gray>ʙᴀᴄᴋ", onBack));
+                Material.ARROW, "<gray>ʙᴀᴄᴋ", () -> {
+                    if (Menu.settled(opened)) onBack.run();
+                }));
 
-        boolean[] navigated = {false};
         int slot = CONTENT_START;
         for (PlotRegion region : plots.allRegions()) {
             if (slot > CONTENT_END) break;
@@ -94,17 +95,14 @@ public class PlotManageGUI {
             boolean mine = rental != null && rental.renterUuid().equals(player.getUniqueId());
             gui.setItem(slot, Item.builder().setItemProvider(buildIcon(config, region, rental, mine))
                     .addClickHandler(_ -> {
-                        if (navigated[0]) return;
-                        navigated[0] = true;
+                        if (!Menu.settled(opened)) return;
+                        Menu.click(player);
                         if (mine) {
                             openManage(player, region);
                         } else if (rental == null) {
                             openRentConfirm(player, region);
                         } else {
-                            navigated[0] = false;
-                            player.sendMessage(MM.deserialize(services.config().message("plot-taken",
-                                            "<red>That stall belongs to %renter%.")
-                                    .replace("%renter%", rental.renterName())));
+                            Menu.refuse(player, taken(rental));
                         }
                     })
                     .build());
@@ -125,56 +123,46 @@ public class PlotManageGUI {
     // -------------------------------------------------------------------------
 
     private void openRentConfirm(Player player, PlotRegion region) {
-        ConfigurationSection config = services.config().guiSection("plot-gui");
-        Material bg = WalletConfig.getThemeBackground(player.getUniqueId(), GuiUtil.backgroundMaterial(config));
-        Gui gui = Gui.builder()
-                .setStructure(
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #")
-                .addIngredient('#', GuiUtil.emptyPane(bg))
-                .build();
+        MarketMenus.withBalance(services, player, balance -> {
+            PlotRental rental = services.plots().rental(region.id());
+            if (rental != null) {
+                Menu.refuse(player, taken(rental));
+                open(player);
+                return;
+            }
+            long price = services.config().plotRentPrice();
+            int held = services.plots().rentedCount(player.getUniqueId());
+            boolean full = held >= services.config().plotMaxPerPlayer();
+            long days = services.config().plotPeriodMs() / DAY_MS;
 
-        gui.setItem(PREVIEW_SLOT, Item.builder()
-                .setItemProvider(buildIcon(config, region, null, false)).build());
+            Art art = MarketQuestions.rent(name(region), price, days, full ? held : 0, balance);
+            Menu menu = new Menu(player, art, "Take the Stall?");
+            goods(menu, art, region, "For rent");
+            menu.reading(art.slots("terms"), Menu.tip(Material.GOLD_NUGGET, "The rent",
+                    "<#fff9e6>" + MarketMenus.price(price), "Paid for " + days + (days == 1 ? " day" : " days")));
+            menu.reading(art.slots("purse"), MarketMenus.purse(balance));
 
-        boolean[] acted = {false};
-        long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
-        Map<String, String> extras = rentExtras(region, null);
-
-        gui.setItem(CONFIRM_SLOT, Item.builder()
-                .setItemProvider(MarketBrowseGUI.configItem(config, "items.confirm", player,
-                        Material.LIME_CONCRETE, "<green>ʀᴇɴᴛ ꜰᴏʀ %price%", extras))
-                .addClickHandler(_ -> {
-                    if (acted[0] || System.currentTimeMillis() < armAt) return;
-                    acted[0] = true;
-                    services.plots().rent(player, region.id(), result -> {
-                        player.sendMessage(MM.deserialize(rentMessage(result, region)));
-                        open(player);
-                    });
-                })
-                .build());
-
-        gui.setItem(CANCEL_SLOT, Item.builder()
-                .setItemProvider(MarketBrowseGUI.configItem(config, "items.cancel", player,
-                        Material.RED_CONCRETE, "<red>ᴄᴀɴᴄᴇʟ", Map.of()))
-                .addClickHandler(_ -> {
-                    if (acted[0]) return;
-                    acted[0] = true;
-                    open(player);
-                })
-                .build());
-
-        Window.builder()
-                .setViewer(player)
-                .setUpperGui(gui)
-                .setTitle(GuiUtil.title(player,
-                        config != null ? config.getString("rent-title", "Take the stall?") : "Take the stall?",
-                        extras, gui.getHeight()))
-                .build()
-                .open();
+            long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
+            String no = full ? "You hold as many stalls as you may" : balance < price ? "Your purse is too light" : null;
+            menu.button(art.slots("rent"), MarketMenus.yes("Rent", "For " + MarketMenus.price(price), no), () -> {
+                if (System.currentTimeMillis() < armAt) return;
+                menu.finish();
+                if (repriced(player, price)) {
+                    openRentConfirm(player, region);
+                    return;
+                }
+                Inventory from = MarketMenus.here(player);
+                services.plots().rent(player, region.id(), result -> {
+                    player.sendMessage(MM.deserialize(rentMessage(result, region)));
+                    if (!MarketMenus.left(player, from)) open(player);
+                });
+            });
+            menu.button(art.slots("cancel"), MarketMenus.cancel("Back to the stalls"), () -> {
+                menu.finish();
+                open(player);
+            });
+            menu.open();
+        });
     }
 
     // -------------------------------------------------------------------------
@@ -182,74 +170,110 @@ public class PlotManageGUI {
     // -------------------------------------------------------------------------
 
     private void openManage(Player player, PlotRegion region) {
-        ConfigurationSection config = services.config().guiSection("plot-gui");
-        PlotRental rental = services.plots().rental(region.id());
-        if (rental == null || !rental.renterUuid().equals(player.getUniqueId())) {
-            open(player);
-            return;
-        }
+        MarketMenus.withBalance(services, player, balance -> {
+            PlotRental rental = services.plots().rental(region.id());
+            if (rental == null || !rental.renterUuid().equals(player.getUniqueId())) {
+                open(player);
+                return;
+            }
+            showStall(player, region, rental, balance);
+        });
+    }
 
-        Material bg = WalletConfig.getThemeBackground(player.getUniqueId(), GuiUtil.backgroundMaterial(config));
-        Gui gui = Gui.builder()
-                .setStructure(
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #")
-                .addIngredient('#', GuiUtil.emptyPane(bg))
-                .build();
+    private void showStall(Player player, PlotRegion region, PlotRental rental, long balance) {
+        long price = services.config().plotRentPrice();
+        long millis = rental.paidUntil() - System.currentTimeMillis();
+        StallArt.Rent rent = StallArt.Rent.of(millis);
+        if (rent == StallArt.Rent.OVERDUE) millis += services.config().plotGraceMs();
+        String time = MarketBrowseGUI.formatRemaining(millis);
 
-        gui.setItem(BACK_SLOT, MarketBrowseGUI.configButton(config, "items.back", player,
-                Material.ARROW, "<gray>ʙᴀᴄᴋ", () -> open(player)));
-        gui.setItem(PREVIEW_SLOT, Item.builder()
-                .setItemProvider(buildIcon(config, region, rental, true)).build());
+        Art art = StallArt.draw(new StallArt.State(name(region), rent, time, price, balance));
+        Menu menu = new Menu(player, art, StallArt.TITLE);
+        menu.reading(art.slots("stall"), Menu.tip(region.icon(), region.displayName(), "The stall you rent"));
+        menu.item(StallArt.GOODS, Menu.tip(region.icon(), region.displayName(), "The stall you rent"), () -> {});
+        menu.reading(art.slots("time"), rent == StallArt.Rent.OVERDUE
+                ? Menu.tip(Material.CLOCK, "The rent is overdue", "Pay within " + time + " or lose the stall")
+                : Menu.tip(Material.CLOCK, "Your rent", "Paid for another " + time));
+        menu.reading(art.slots("purse"), MarketMenus.purse(balance));
 
-        boolean[] acted = {false};
         long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
-        Map<String, String> extras = rentExtras(region, rental);
+        menu.button(art.slots("pay"), MarketMenus.yes("Pay rent", "For " + MarketMenus.price(price),
+                balance < price ? "Your purse is too light for " + MarketMenus.price(price) : null), () -> {
+            if (System.currentTimeMillis() < armAt) return;
+            menu.finish();
+            if (repriced(player, price)) {
+                openManage(player, region);
+                return;
+            }
+            Inventory from = MarketMenus.here(player);
+            services.plots().extend(player, region.id(), result -> {
+                player.sendMessage(MM.deserialize(extendMessage(result, region)));
+                if (!MarketMenus.left(player, from)) openManage(player, region);
+            });
+        });
+        menu.button(art.slots("give_up"), Menu.tip(Material.BARRIER, "Give up the stall", "Asks once more before it is gone"), () -> {
+            menu.finish();
+            openGiveUp(player, region);
+        });
+        menu.button(art.slots("back"), Menu.tip(Material.ARROW, "Back", "To the stalls"), () -> {
+            menu.finish();
+            open(player);
+        });
+        menu.open();
+    }
 
-        gui.setItem(EXTEND_SLOT, Item.builder()
-                .setItemProvider(MarketBrowseGUI.configItem(config, "items.extend", player,
-                        Material.EMERALD, "<green>ᴘᴀʏ ᴜᴘᴋᴇᴇᴘ <gray>(%price%)", extras))
-                .addClickHandler(_ -> {
-                    if (acted[0] || System.currentTimeMillis() < armAt) return;
-                    acted[0] = true;
-                    services.plots().extend(player, region.id(), result -> {
-                        player.sendMessage(MM.deserialize(extendMessage(result, region)));
-                        openManage(player, region);
-                    });
-                })
-                .build());
+    private void openGiveUp(Player player, PlotRegion region) {
+        Art art = MarketQuestions.giveUp(name(region));
+        Menu menu = new Menu(player, art, "Give Up the Stall?");
+        goods(menu, art, region, "The stall you rent");
+        menu.reading(art.slots("terms"), Menu.tip(Material.CHEST, "Your goods go to your stash",
+                "What you built is cleared away", "Rent you have paid is not returned"));
 
-        gui.setItem(RELEASE_SLOT, Item.builder()
-                .setItemProvider(MarketBrowseGUI.configItem(config, "items.release", player,
-                        Material.BARRIER, "<red>ɢɪᴠᴇ ᴜᴘ ᴛʜᴇ sᴛᴀʟʟ", extras))
-                .addClickHandler(_ -> {
-                    if (acted[0] || System.currentTimeMillis() < armAt) return;
-                    acted[0] = true;
-                    services.plots().release(player, region.id(), success -> {
-                        player.sendMessage(MM.deserialize(services.config().message(
-                                success ? "plot-released" : "plot-release-failed",
-                                success ? "<gray>The warden takes back the keys. Anything you left is in your stash."
-                                        : "<red>The warden is still settling that stall.")));
-                        open(player);
-                    });
-                })
-                .build());
-
-        Window.builder()
-                .setViewer(player)
-                .setUpperGui(gui)
-                .setTitle(GuiUtil.title(player,
-                        config != null ? config.getString("manage-title", "Your stall") : "Your stall", extras, gui.getHeight()))
-                .build()
-                .open();
+        long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
+        menu.button(art.slots("give_up"), MarketMenus.yes("Give up", "The stall is free for others at once", null), () -> {
+            if (System.currentTimeMillis() < armAt) return;
+            menu.finish();
+            Inventory from = MarketMenus.here(player);
+            services.plots().release(player, region.id(), success -> {
+                player.sendMessage(MM.deserialize(services.config().message(
+                        success ? "plot-released" : "plot-release-failed",
+                        success ? "<gray>The warden takes back the keys. Anything you left is in your stash."
+                                : "<red>The warden is still settling that stall.")));
+                if (!MarketMenus.left(player, from)) open(player);
+            });
+        });
+        menu.button(art.slots("cancel"), MarketMenus.cancel("Back to your stall"), () -> {
+            menu.finish();
+            openManage(player, region);
+        });
+        menu.open();
     }
 
     // -------------------------------------------------------------------------
     // Rendering helpers
     // -------------------------------------------------------------------------
+
+    private static void goods(Menu menu, Art art, PlotRegion region, String lore) {
+        menu.reading(art.slots("goods"), Menu.tip(region.icon(), region.displayName(), lore));
+        menu.item(Dialog.GOODS, Menu.tip(region.icon(), region.displayName(), lore), () -> {});
+    }
+
+    private static String name(PlotRegion region) {
+        return MM.stripTags(region.displayName());
+    }
+
+    /** A reload changed the rent since the player saw it: they look at the new price before they pay it. */
+    private boolean repriced(Player player, long shown) {
+        if (services.config().plotRentPrice() == shown) return false;
+        Menu.refuse(player, services.config().message("price-changed",
+                "<red>The terms shifted while you hesitated — look again."));
+        return true;
+    }
+
+    private String taken(PlotRental rental) {
+        return services.config().message("plot-taken", "<red>That stall belongs to %renter%.")
+                .replace("%renter%", rental.renterName());
+    }
 
     private ItemStack buildIcon(@Nullable ConfigurationSection config, PlotRegion region,
                                 @Nullable PlotRental rental, boolean mine) {
@@ -305,7 +329,8 @@ public class PlotManageGUI {
             case SUCCESS -> services.config().message("plot-rented",
                             "<green>The warden hands you the keys to %plot%.")
                     .replace("%plot%", region.displayName());
-            case ALREADY_RENTED -> services.config().message("plot-taken", "<red>That stall belongs to someone else.");
+            case ALREADY_RENTED -> services.config().message("plot-taken", "<red>That stall belongs to %renter%.")
+                    .replace("%renter%", "someone else");
             case MAX_PLOTS -> services.config().message("plot-max", "<red>One stall is all the warden will let you hold.");
             case INSUFFICIENT_FUNDS -> services.config().message("plot-poor", "<red>Your purse is too light for the rent.");
             case IN_PROGRESS -> services.config().message("in-progress", "<red>Finish your current dealing first.");

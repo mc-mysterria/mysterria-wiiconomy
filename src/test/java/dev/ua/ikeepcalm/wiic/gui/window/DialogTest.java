@@ -1,9 +1,11 @@
 package dev.ua.ikeepcalm.wiic.gui.window;
 
+import dev.ua.ikeepcalm.wiic.gui.market.MarketQuestions;
 import dev.ua.ikeepcalm.wiic.gui.window.Dialog.Term;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -21,16 +23,6 @@ class DialogTest extends ArtTest {
                 .purse(balance, "shard", held).buttons(pay, payShards, "cancel").title("Confirm Purchase"));
     }
 
-    private void offer(String state, int amount, Term price, Term second, long balance, String sign, String note, String buy) {
-        pictured.put("lwA_offer" + state, new Dialog("x " + amount, true).terms(price, second)
-                .purse(balance, sign, note).buttons(buy, "cancel").title("Inspect Offer"));
-    }
-
-    private void plain(String state, String title, String count, Term price, Term second, long balance, String yes) {
-        pictured.put("lwA_" + state, new Dialog(count, true).terms(price, second)
-                .purse(balance, null, null).buttons(yes, "cancel").title(title));
-    }
-
     @Test
     void everyState() throws IOException {
         pictured.put("lwA_confirm_coins", new Dialog("x 64", true).terms(Term.price(768, CREAM))
@@ -40,27 +32,26 @@ class DialogTest extends ArtTest {
         coins("noshards", 640, Term.price(5120, CREAM), Term.words("shard", "1024", BAD), PURSE, "12", "coins", "shards_off");
         coins("broke", 640, Term.price(5120, BAD), Term.words("shard", "1024", BAD), 1290, "12", "coins_off", "shards_off");
 
-        offer("", 1, Term.price(4496, CREAM), Term.words("clock", "2d 4h", CREAM), PURSE, "chest", "Stash", "buy");
-        offer("_courier", 12, Term.price(96, CREAM), Term.words("clock", "45m", CREAM), PURSE, "horn", "Courier", "buy");
-        offer("_poor", 1, Term.price(4496, BAD), Term.words("clock", "2d 4h", CREAM), 1290, "chest", "Stash", "buy_off");
-        offer("_own", 1, Term.price(320, CREAM), Term.words(null, "Your own offer", BAD), PURSE, "chest", "Stash", "buy_off");
-
-        Term two = Term.words(null, "2 more today", CREAM);
-        plain("dealer_deal", "Seal the Deal?", "1 left", Term.price(8192, CREAM), two, PURSE, "buy");
-        plain("dealer_deal_poor", "Seal the Deal?", "1 left", Term.price(8192, BAD), two, 1290, "buy_off");
-        plain("dealer_deal_limit", "Seal the Deal?", "3 left", Term.price(640, CREAM),
-                Term.words(null, "0 more today", BAD), PURSE, "buy_off");
-
-        Term week = Term.words("clock", "for 7 days", CREAM);
-        plain("rent", "Take the Stall?", "icy", Term.price(2048, CREAM), week, PURSE, "rent");
-        plain("rent_poor", "Take the Stall?", "icy", Term.price(2048, BAD), week, 1290, "rent_off");
-        plain("rent_full", "Take the Stall?", "cherry", Term.price(2048, CREAM), Term.words(null, "You hold one", BAD), PURSE, "rent_off");
-        pictured.put("lwA_stall_give_up", new Dialog("icy", false)
-                .terms(Term.words("warn", "Your goods go", BAD), Term.words("", "to your stash", BAD))
-                .buttons("give_up", "cancel").title("Give Up the Stall?"));
+        pictured.put("lwA_offer", MarketQuestions.offer(4496, 1, "2d 4h", false, false, PURSE));
+        pictured.put("lwA_offer_courier", MarketQuestions.offer(96, 12, "45m", false, true, PURSE));
+        pictured.put("lwA_offer_poor", MarketQuestions.offer(4496, 1, "2d 4h", false, false, 1290));
+        pictured.put("lwA_offer_own", MarketQuestions.offer(320, 1, "2d 4h", true, false, PURSE));
+        pictured.put("lwA_dealer_deal", MarketQuestions.deal(8192, 1, 2, PURSE));
+        pictured.put("lwA_dealer_deal_poor", MarketQuestions.deal(8192, 1, 2, 1290));
+        pictured.put("lwA_dealer_deal_limit", MarketQuestions.deal(640, 3, 0, PURSE));
+        pictured.put("lwA_rent", MarketQuestions.rent("icy", 2048, 7, 0, PURSE));
+        pictured.put("lwA_rent_poor", MarketQuestions.rent("icy", 2048, 7, 0, 1290));
+        pictured.put("lwA_rent_full", MarketQuestions.rent("cherry", 2048, 7, 1, PURSE));
+        pictured.put("lwA_stall_give_up", MarketQuestions.giveUp("icy"));
 
         Art payLocked = new Dialog("x 1", true).terms(Term.price(5120, BAD)).purse(0, null, null)
                 .buttons("pay_off", "cancel").title("Confirm Purchase");
-        check("dialog", pictured, Map.of("pay locked", payLocked));
+        Map<String, Art> more = new HashMap<>(Map.of("pay locked", payLocked));
+        for (long balance : new long[]{0, 999L * 4096 + 4095, 9999L * 4096 + 4095, Integer.MAX_VALUE}) {
+            more.put("offer " + balance, MarketQuestions.offer(999_999, 3456, "29d 23h", false, true, balance));
+            more.put("deal " + balance, MarketQuestions.deal(999_999, 999, Integer.MAX_VALUE, balance));
+            more.put("rent " + balance, MarketQuestions.rent("The Merchant's Corner", 999_999, 365, 12, balance));
+        }
+        check("dialog", pictured, more);
     }
 }

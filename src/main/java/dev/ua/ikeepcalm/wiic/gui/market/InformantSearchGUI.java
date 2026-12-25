@@ -3,6 +3,7 @@ package dev.ua.ikeepcalm.wiic.gui.market;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.ListingDao;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
@@ -68,6 +69,7 @@ public class InformantSearchGUI {
                             "<gray>\"ɴᴏᴛʜɪɴɢ ᴍʏsᴛɪᴄᴀʟ ᴏɴ ᴛʜᴇ sʜᴇʟᴠᴇs ᴛᴏᴅᴀʏ...\"", Map.of())).build());
         }
 
+        long opened = System.nanoTime();
         int slot = CONTENT_START;
         for (String pathway : pathways) {
             if (slot >= 36) break;
@@ -75,8 +77,7 @@ public class InformantSearchGUI {
             var icon = MarketBrowseGUI.configItem(config, "items.pathway", player,
                     Material.ENCHANTED_BOOK, "<dark_purple>%pathway%", extras);
             gui.setItem(slot, Item.builder().setItemProvider(icon)
-                    .addClickHandler(_ -> new MarketBrowseGUI(services, () -> open(player))
-                            .open(player, MarketBrowseGUI.Filter.pathway(pathway, null), ListingDao.Sort.NEWEST, 0))
+                    .addClickHandler(_ -> browse(player, opened, MarketBrowseGUI.Filter.pathway(pathway, null)))
                     .build());
             slot++;
         }
@@ -88,8 +89,7 @@ public class InformantSearchGUI {
             var icon = MarketBrowseGUI.configItem(config, "items.ingredients", player,
                     Material.GLOW_BERRIES, "<dark_purple>ɪɴɢʀᴇᴅɪᴇɴᴛs <gray>(%count%)", extras);
             gui.setItem(slot, Item.builder().setItemProvider(icon)
-                    .addClickHandler(_ -> new MarketBrowseGUI(services, () -> open(player))
-                            .open(player, MarketBrowseGUI.Filter.ingredients(), ListingDao.Sort.NEWEST, 0))
+                    .addClickHandler(_ -> browse(player, opened, MarketBrowseGUI.Filter.ingredients()))
                     .build());
         }
 
@@ -100,5 +100,11 @@ public class InformantSearchGUI {
                 .setTitle(GuiUtil.title(player, titleStr, Map.of(), gui.getHeight()))
                 .build()
                 .open();
+    }
+
+    private void browse(Player player, long opened, MarketBrowseGUI.Filter goods) {
+        if (!Menu.settled(opened)) return;
+        Menu.click(player);
+        new MarketBrowseGUI(services, () -> open(player)).open(player, goods, ListingDao.Sort.NEWEST, 0);
     }
 }
