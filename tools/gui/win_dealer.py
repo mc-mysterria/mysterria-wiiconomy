@@ -3,7 +3,6 @@ a list of more than five offers has the arrow and the shorter shipment plate bes
 import leather
 from kit import Window
 from leather import cut, pic
-from win_browse import arrow
 
 BRONZE = leather.THEMES['bronze'][0]
 OFFERS = (18, 36, 54, 72, 90)
@@ -26,7 +25,7 @@ def window():
     w.part('shipment_short', cut(leather.plate(142, 16)), *SHIPMENT)
     w.part('clock', pic('clock'), *(y + 1 for y in SHIPMENT))
     w.part('divider', divider(), *(y + 2 for y in SHIPMENT))
-    w.part('left', arrow('left'), *SHIPMENT)
-    w.part('right', arrow('right'), SHIPMENT[-1])       # a page before another one is always full
+    w.part('left', leather.sign(16, 16, pic('left')), *SHIPMENT)
+    w.part('right', leather.sign(16, 16, pic('right')), SHIPMENT[-1])       # a page before another one is always full
     w.words(23, 41, 59, 77, 95, 40, 58, 76, 94, 112)
     return w

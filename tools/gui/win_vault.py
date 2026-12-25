@@ -20,15 +20,6 @@ def tray(theme, rows):
     return cut(g)
 
 
-def tidy(theme):
-    g = leather.button(52, 16, theme)
-    im = pic('tidy')
-    x = (52 - im.width - 2 - leather.wid('Tidy')) // 2
-    g.paste(im, x, 2)
-    leather.words(g, x + im.width + 2, 4, 'Tidy')
-    return cut(g)
-
-
 def empty(theme):
     g = leather.plate(160, 16, theme)
     leather.centred(g, 80, 4, 'Nothing here to put in or sell', leather.DIM, None)
@@ -51,7 +42,7 @@ def window():
         w.part(f'back_{theme}', leather.back(theme), *LAST)
         w.part(f'total_{theme}', cut(leather.plate(70, 16, theme)), *LAST)
         w.part(f'total_wide_{theme}', cut(leather.plate(124, 16, theme)), *LAST)
-        w.part(f'tidy_{theme}', tidy(theme), *LAST)
+        w.part(f'tidy_{theme}', leather.labelled(52, 'tidy', 'Tidy', theme, gap=2), *LAST)
     for metal in ('coppet', 'lick', 'verldor'):
         w.part(f'{metal}_big', pic(f'{metal}_big'), 22)
     w.part('put_in', pic('put_in'), 54)

@@ -175,8 +175,23 @@ def middle(g, im, r, dy=0):
     g.paste(im, x + (w - im.width) // 2, y + (h - im.height) // 2 + dy)
 
 
+def sign(w, h, im, theme='bronze', face=None, state='on', dy=0):
+    """A button with nothing but a symbol, pale where the button is off."""
+    g = button(w, h, theme, face, state)
+    middle(g, faded(im, THEMES[theme][0][L], 1) if state == 'off' else im, (0, 0, w, h), dy)
+    return cut(g)
+
+
+def labelled(w, symbol, word, theme='bronze', gap=4):
+    """A one-row button with a symbol and a word."""
+    g = button(w, 16, theme)
+    im = pic(symbol)
+    x = (w - im.width - gap - wid(word)) // 2
+    g.paste(im, x, 2)
+    words(g, x + im.width + gap, 4, word)
+    return cut(g)
+
+
 def back(theme='bronze'):
     """The one-row Back button every window has at columns 0-1 of its last row."""
-    g = button(34, 16, theme)
-    middle(g, pic('back_small'), (0, 0, 34, 16))
-    return cut(g)
+    return sign(34, 16, pic('back_small'), theme)

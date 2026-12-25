@@ -26,12 +26,6 @@ def give_up():
     return cut(g)
 
 
-def back():
-    g = leather.button(34, 31)
-    leather.middle(g, pic('back'), (0, 0, 34, 31), dy=-1)
-    return cut(g)
-
-
 def pay(state):
     g = leather.button(124, 31, face=leather.GO, state=state)
     leather.centred(g, 62, 5, 'Pay rent', leather.DIM if state == 'off' else leather.CREAM)
@@ -49,7 +43,7 @@ def window():
     w.part('purse', cut(leather.plate(106, 16)), 54)
     w.part('give_up', give_up(), 54)
     w.part('seam', seam(), 72)
-    w.part('back_big', back(), 75)
+    w.part('back_big', leather.sign(34, 31, pic('back'), dy=-1), 75)
     w.part('pay', pay('on'), 75)
     w.part('pay_off', pay('off'), 75)
     w.words(24, 39, 40, 59, 94)

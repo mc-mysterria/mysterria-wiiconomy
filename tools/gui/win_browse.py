@@ -34,31 +34,12 @@ def shelf(rows, words=None):
     return cut(g)
 
 
-def search(width, words):
+def sort(width, order):
     g = leather.button(width, 16)
-    lens = pic('lens_small')
-    if words:
-        x = (width - lens.width - 4 - leather.wid('Search')) // 2
-        g.paste(lens, x, 2)
-        leather.words(g, x + lens.width + 4, 4, 'Search')
-    else:
-        leather.middle(g, lens, (0, 0, width, 16))
-    return cut(g)
-
-
-def sort(width, sign):
-    g = leather.button(width, 16)
-    bars, badge = pic('sort_bars'), pic(sign)
+    bars, badge = pic('sort_bars'), pic(order)
     x = (width - bars.width - 4 - badge.width) // 2
     g.paste(bars, x, (16 - bars.height) // 2 - 1)
     g.paste(badge, x + bars.width + 4, (16 - badge.height) // 2)
-    return cut(g)
-
-
-def arrow(sign, state='on'):
-    g = leather.button(16, 16, state=state)
-    im = pic(sign)
-    leather.middle(g, im if state == 'on' else leather.faded(im, BRONZE[leather.L], 1), (0, 0, 16, 16))
     return cut(g)
 
 
@@ -70,13 +51,13 @@ def window():
     for rows in (1, 2, 3, 4):
         w.part(f'shelf_{rows}', shelf(rows), 35)
     w.part('empty', shelf(1, 'No offers here'), 35)
-    w.part('search_34', search(34, False), *LAST)
+    w.part('search_34', leather.sign(34, 16, pic('lens_small')), *LAST)
     for width in (70, 88):
-        w.part(f'search_{width}', search(width, True), *LAST)
+        w.part(f'search_{width}', leather.labelled(width, 'lens_small', 'Search'), *LAST)
     for width in (52, 70):
         for key, sign in (('newest', 'clock'), ('cheapest', 'cheapest')):
             w.part(f'sort_{key}_{width}', sort(width, sign), *LAST)
-    for sign in ('left', 'right'):
-        w.part(sign, arrow(sign), *LAST)
-        w.part(f'{sign}_off', arrow(sign, 'off'), *LAST)
+    for way in ('left', 'right'):
+        w.part(way, leather.sign(16, 16, pic(way)), *LAST)
+        w.part(f'{way}_off', leather.sign(16, 16, pic(way), state='off'), *LAST)
     return w
