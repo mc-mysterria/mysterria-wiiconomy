@@ -1,44 +1,35 @@
 package dev.ua.ikeepcalm.wiic.gui.market;
 
-import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.ListingDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.source.ListingState;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketPurchaseService;
+import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
-import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import xyz.xenondevs.invui.gui.Gui;
-import xyz.xenondevs.invui.item.Item;
-import xyz.xenondevs.invui.window.Window;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
- * Listing detail + purchase confirmation — the only screen that calls
+ * One offer and the question whether to buy it — the only screen that calls
  * {@link MarketPurchaseService#purchase}. Re-reads the listing from the DB on
- * open so the preview is never stale, and copies {@code PurchaseConfirmGUI}'s
- * confirm-arm delay and {@code boolean[] acted} re-entrancy guard.
- *
- * <p>Configured via {@code detail-gui} in {@code market.yml}: {@code title},
- * {@code background}, {@code items.confirm} ({@code %price%}), {@code items.cancel}.
+ * open so the picture is never stale. {@link MarketQuestions#offer} draws it
+ * (docs/windows.md).
  */
 public class ListingDetailGUI {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
-    private static final int PREVIEW_SLOT = 13;
-    private static final int CONFIRM_SLOT = 29;
-    private static final int CANCEL_SLOT = 33;
 
     private final MarketServices services;
     private final Runnable onBack;
@@ -49,69 +40,57 @@ public class ListingDetailGUI {
     }
 
     public void open(Player player, UUID listingId) {
-        services.db().submitThenMain(conn -> ListingDao.findById(conn, listingId), listing -> {
-            if (listing == null || listing.state() != ListingState.ACTIVE) {
-                player.sendMessage(MM.deserialize(services.config().message("listing-gone",
-                        "<red>That offer is no longer on the table.")));
-                onBack.run();
-                return;
-            }
-            render(player, listing);
-        }, error -> onBack.run());
+        MarketMenus.withBalance(services, player, balance -> {
+            Inventory from = MarketMenus.here(player);
+            services.db().submitThenMain(conn -> ListingDao.findById(conn, listingId), listing -> {
+                if (MarketMenus.left(player, from)) return;
+                if (listing == null || listing.state() != ListingState.ACTIVE) {
+                    Menu.refuse(player, services.config().message("listing-gone",
+                            "<red>That offer is no longer on the table."));
+                    onBack.run();
+                    return;
+                }
+                render(player, listing, balance);
+            }, error -> {
+                if (!MarketMenus.left(player, from)) MarketMenus.disarray(services, player);
+            });
+        });
     }
 
-    private void render(Player player, Listing listing) {
-        ConfigurationSection config = services.config().guiSection("detail-gui");
+    private void render(Player player, Listing listing, long balance) {
+        boolean own = listing.sellerUuid().equals(player.getUniqueId());
+        boolean couriered = services.courier() != null && services.courier().hasContract(player.getUniqueId());
+        String expires = MarketBrowseGUI.formatRemaining(listing.expiresAt() - System.currentTimeMillis());
+        String price = MarketMenus.price(listing.price());
 
-        Material bg = WalletConfig.getThemeBackground(player.getUniqueId(), GuiUtil.backgroundMaterial(config));
-        Gui gui = Gui.builder()
-                .setStructure(
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #")
-                .addIngredient('#', GuiUtil.emptyPane(bg))
-                .build();
+        Art art = MarketQuestions.offer(listing.price(), listing.amount(), expires, own, couriered, balance);
+        Menu menu = new Menu(player, art, "Inspect Offer");
+        menu.onClose(() -> MarketMenus.comeBack(player, onBack));
 
-        gui.setItem(PREVIEW_SLOT, Item.builder().setItemProvider(buildPreview(listing, player)).build());
+        ItemStack goods = buildPreview(listing, player);
+        menu.reading(art.slots("goods"), MarketMenus.tooltip(goods));
+        menu.item(Dialog.GOODS, goods, () -> {});
+        menu.reading(art.slots("terms"), Menu.tip(Material.GOLD_NUGGET, "The price", "<#fff9e6>" + price,
+                MarketBrowseGUI.sellerLabel(services.config(), listing, player), "The offer ends in " + expires));
+        menu.reading(art.slots("purse"), MarketMenus.purse(balance, couriered ? "Your courier brings what you buy"
+                : "What you buy waits in your stash at the Ledger Keeper"));
 
-        boolean[] acted = {false};
         long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
-        String price = MarketBrowseGUI.plain(CoinUtil.getFormattedPrice(MarketBrowseGUI.clampToInt(listing.price())));
-
-        ItemStack confirm = MarketBrowseGUI.configItem(config, "items.confirm", player,
-                Material.LIME_CONCRETE, "<green>ʙᴜʏ ꜰᴏʀ %price%", Map.of("%price%", price));
-        gui.setItem(CONFIRM_SLOT, Item.builder().setItemProvider(confirm)
-                .addClickHandler(_ -> {
-                    if (acted[0] || System.currentTimeMillis() < armAt) return;
-                    acted[0] = true;
-                    services.purchases().purchase(player, listing.id(), listing.price(),
-                            outcome -> handleOutcome(player, listing, outcome));
-                })
-                .build());
-
-        ItemStack cancel = MarketBrowseGUI.configItem(config, "items.cancel", player,
-                Material.RED_CONCRETE, "<red>ᴄᴀɴᴄᴇʟ", Map.of());
-        gui.setItem(CANCEL_SLOT, Item.builder().setItemProvider(cancel)
-                .addClickHandler(_ -> {
-                    if (acted[0]) return;
-                    acted[0] = true;
-                    onBack.run();
-                })
-                .build());
-
-        String titleStr = config != null ? config.getString("title", "Inspect offer") : "Inspect offer";
-        Window.builder()
-                .setViewer(player)
-                .setUpperGui(gui)
-                .setTitle(GuiUtil.title(player, titleStr, Map.of(), gui.getHeight()))
-                .addCloseHandler(_ -> {
-                    if (!acted[0]) onBack.run();
-                    acted[0] = false;
-                })
-                .build()
-                .open();
+        String no = own ? "This is your own offer" : balance < listing.price() ? "Your purse is too light" : null;
+        menu.button(art.slots("buy"), MarketMenus.yes("Buy", "For " + price, no), () -> {
+            if (System.currentTimeMillis() < armAt) return;
+            menu.finish();
+            Inventory from = MarketMenus.here(player);
+            services.purchases().purchase(player, listing.id(), listing.price(), outcome -> {
+                handleOutcome(player, outcome);
+                if (!MarketMenus.left(player, from)) onBack.run();
+            });
+        });
+        menu.button(art.slots("cancel"), MarketMenus.cancel("Back to the shelves"), () -> {
+            menu.finish();
+            onBack.run();
+        });
+        menu.open();
     }
 
     private ItemStack buildPreview(Listing listing, Player viewer) {
@@ -146,7 +125,7 @@ public class ListingDetailGUI {
         return MM.deserialize(miniMessage).decoration(TextDecoration.ITALIC, false);
     }
 
-    private void handleOutcome(Player player, Listing listing, MarketPurchaseService.Outcome outcome) {
+    private void handleOutcome(Player player, MarketPurchaseService.Outcome outcome) {
         var config = services.config();
         if (outcome.result() == MarketPurchaseService.Result.SUCCESS) {
             services.feedback().dealStruck(player);
@@ -174,6 +153,5 @@ public class ListingDetailGUI {
             case ERROR -> player.sendMessage(MM.deserialize(config.message("market-error",
                     "<red>The market ledgers are in disarray. Try again later.")));
         }
-        onBack.run();
     }
 }

@@ -4,8 +4,9 @@ A player window is one board glyph, then overlay glyphs, words and numbers in li
 written into its title. Buttons are invisible items on the slots under the painting; the player's own bag stays visible
 below. mysterria-raids and mysterria-orders work the same way. New text is English only.
 
-Drawn this way so far: the vault, the Builders' Market and the question window of both markets (`Dialog`). Every other
-window still uses the old boards of `tools/gui/boards.py`.
+Drawn this way so far, and equal to the approved pictures: the vault, the Builders' Market, the question window of both
+markets (`Dialog`), and of the Underground Market the shelves, the inspected offer, the Curio Dealer and the renter's own
+stall. The other windows still use the old boards of `tools/gui/boards.py`.
 
 | Piece | Where |
 |---|---|
@@ -95,6 +96,30 @@ What the click still does:
 - Taking out, putting in and selling still ask in `ActionGUI` and `SellingGUI`, which keep their old boards.
 - The leather follows the wallet theme, read from the `vault-title` of the theme in `config.yml` (its `golden_vault`,
   `black_vault` or `bronze_vault`). The section `vault-gui` is no longer read.
+
+## The Underground Market
+
+| Window | Picture | Buttons |
+|---|---|---|
+| Shelves of offers | `gui/market/BrowseArt.java` | `MarketBrowseGUI.java` |
+| Price list of the Curio Dealer | `DealerArt.java` | `DealerGUI.java` |
+| The renter's own stall | `StallArt.java` | `PlotManageGUI.java` |
+| Buy, deal, rent and give-up questions | `MarketQuestions.java` | `ListingDetailGUI`, `DealerGUI`, `PlotManageGUI` |
+
+- `MarketMenus.java` holds what they share. Whatever waits for the database or the balance remembers `here(player)` first
+  and shows nothing once `left` says the player is elsewhere, so the first of several clicks wins. An `onClose` that goes
+  back uses `comeBack`: InvUI refuses to open a window while it closes one.
+- A question's Yes that is painted locked is still a normal button: the server refuses it with its own message.
+- The shelves' eight tabs are painted. A new category in `market.yml` needs a sign in `win_browse.TABS` and
+  `BrowseArt.TABS`; until then its goods show only under "All goods" and in the search.
+- The dealer shows five offers. With more (`offers-per-rotation` allows nine) an arrow turns to the others and the last
+  row says the time beside a clock instead of "New in"; no approved picture shows this state.
+- "Runs out in" starts 24 hours before the rent ends (`StallArt.WARNING_MS`); "lost in" is the rest of the grace.
+- A purse too long for its plate is painted without its smallest coins; its tooltip has all of it.
+- Not redrawn, still on the old boards: the list of stalls, the search field, the Informant, the Broker and his price
+  window, own listings, stash, ledger and courier post.
+- No longer read from `market.yml`: `detail-gui`, the `title`, `background` and buttons of `browse-gui` and `dealer-gui`,
+  `rent-title`, `manage-title` and the confirm, cancel, extend and release buttons of `plot-gui`.
 
 ## Rules
 

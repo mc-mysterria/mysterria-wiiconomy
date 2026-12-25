@@ -1,0 +1,22 @@
+part back_big 34 32 34 75
+part clock 13 13 13 29
+part give_up 52 16 52 54
+part pay 124 32 124 75
+part pay_off 124 32 124 75
+part purse 106 16 106 54
+part run_out 11 13 11 29
+part seam 160 1 159 72
+part stall 52 34 52 18
+part time 106 34 106 18
+part time_overdue 106 34 106 18
+part time_soon 106 34 106 18
+part warn 13 11 13 30
+line 24
+line 25
+line 39
+line 40
+line 41
+line 59
+line 60
+line 94
+line 95

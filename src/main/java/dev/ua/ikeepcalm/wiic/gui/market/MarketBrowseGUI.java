@@ -1,11 +1,12 @@
 package dev.ua.ikeepcalm.wiic.gui.market;
 
 import dev.ua.ikeepcalm.wiic.config.MarketConfig;
-import dev.ua.ikeepcalm.wiic.config.WalletConfig;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.domain.agora.db.ListingDao;
 import dev.ua.ikeepcalm.wiic.domain.agora.ledger.model.Listing;
 import dev.ua.ikeepcalm.wiic.domain.agora.utils.coi.ItemInspector;
+import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
@@ -15,11 +16,11 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import xyz.xenondevs.invui.gui.Gui;
 import xyz.xenondevs.invui.item.Item;
-import xyz.xenondevs.invui.window.Window;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -29,14 +30,14 @@ import java.util.Map;
 /**
  * The bazaar's main browse screen (Clerk NPC): paginated ACTIVE listings with
  * category tabs (config categories + implicit "beyonder"), newest/cheapest sort,
- * and an anvil name search. Data loads on the DB thread; the screen renders on
- * the main thread when the page arrives.
+ * and an anvil name search. Data loads on the DB thread; {@link BrowseArt} draws the
+ * page on the main thread when it arrives (docs/windows.md). A category needs a painted
+ * tab to have one: what {@link BrowseArt#TABS} does not name shows under "All goods".
  *
- * <p>Configured via {@code browse-gui} in {@code market.yml}: {@code title},
- * {@code background}, {@code items.listing.lore} (appended to every listing icon,
- * placeholders {@code %price% %seller% %expires%}), {@code items.back/previous-page/
- * next-page/page-indicator/sort/search/tab-all/tab-beyonder}, and per-category
- * {@code icon} materials under {@code categories.<id>} in the classifier section.
+ * <p>Configured via {@code browse-gui} in {@code market.yml}: {@code search-title},
+ * {@code items.listing.lore} (appended to every listing icon, placeholders
+ * {@code %price% %seller% %expires%}), and per-category {@code icon} materials under
+ * {@code categories.<id>} in the classifier section, for the plain window.
  */
 public class MarketBrowseGUI {
 
@@ -71,14 +72,7 @@ public class MarketBrowseGUI {
     }
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
-    private static final int PAGE_SIZE = 36;
-    private static final int CONTENT_START = 9;
-    private static final int BACK_SLOT = 0;
-    private static final int SEARCH_SLOT = 7;
-    private static final int SORT_SLOT = 8;
-    private static final int PREVIOUS_SLOT = 47;
-    private static final int PAGE_INDICATOR_SLOT = 49;
-    private static final int NEXT_SLOT = 51;
+    private static final int PAGE_SIZE = BrowseArt.PER_PAGE;
 
     private final MarketServices services;
     private final @Nullable Runnable onBack;
@@ -93,127 +87,113 @@ public class MarketBrowseGUI {
     }
 
     public void open(Player player, Filter filter, ListingDao.Sort sort, int page) {
+        Inventory from = MarketMenus.here(player);
+        int skipped = page * PAGE_SIZE;
+        int until = skipped + PAGE_SIZE + 1;
         services.db().submitThenMain(conn -> {
             if (filter.query() != null) {
-                return ListingDao.search(conn, filter.query(), PAGE_SIZE + 1);
+                return after(skipped, ListingDao.search(conn, filter.query(), until));
             }
             if (filter.pathway() != null) {
-                return ListingDao.searchByPathway(conn, filter.pathway(), filter.sequence(), PAGE_SIZE + 1);
+                return after(skipped, ListingDao.searchByPathway(conn, filter.pathway(), filter.sequence(), until));
             }
             if (filter.coiUnaligned()) {
-                return ListingDao.searchUnalignedCoi(conn, PAGE_SIZE + 1);
+                return after(skipped, ListingDao.searchUnalignedCoi(conn, until));
             }
-            return ListingDao.browse(conn, filter.category(), null, filter.plotId(),
-                    sort, PAGE_SIZE + 1, page * PAGE_SIZE);
-        }, listings -> render(player, filter, sort, page, listings), error -> {
-            player.sendMessage(MM.deserialize(services.config().message("market-error",
-                    "<red>The market ledgers are in disarray. Try again later.")));
+            return ListingDao.browse(conn, filter.category(), null, filter.plotId(), sort, PAGE_SIZE + 1, skipped);
+        }, listings -> {
+            if (!MarketMenus.left(player, from)) render(player, filter, sort, page, listings);
+        }, error -> {
+            if (!MarketMenus.left(player, from)) MarketMenus.disarray(services, player);
         });
     }
 
-    private void render(Player player, Filter filter, ListingDao.Sort sort, int page, List<Listing> fetched) {
-        ConfigurationSection config = services.config().guiSection("browse-gui");
-        boolean hasNext = fetched.size() > PAGE_SIZE;
-        List<Listing> listings = hasNext ? fetched.subList(0, PAGE_SIZE) : fetched;
-
-        Material bg = WalletConfig.getThemeBackground(player.getUniqueId(), GuiUtil.backgroundMaterial(config));
-        Gui gui = Gui.builder()
-                .setStructure(
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #")
-                .addIngredient('#', GuiUtil.emptyPane(bg))
-                .build();
-
-        if (onBack != null) {
-            gui.setItem(BACK_SLOT, configButton(config, "items.back", player, Material.ARROW, "<gray>ʙᴀᴄᴋ",
-                    () -> onBack.run()));
-        }
-
-        buildCategoryTabs(gui, config, player, filter, sort);
-
-        gui.setItem(SEARCH_SLOT, configButton(config, "items.search", player, Material.COMPASS, "<gray>sᴇᴀʀᴄʜ",
-                () -> openSearch(player, filter, sort)));
-
-        String sortName = sort == ListingDao.Sort.NEWEST ? "newest" : "cheapest";
-        ItemStack sortBtn = configItem(config, "items.sort", player, Material.HOPPER, "<gray>sᴏʀᴛ: <gold>%sort%",
-                Map.of("%sort%", sortName));
-        gui.setItem(SORT_SLOT, Item.builder().setItemProvider(sortBtn)
-                .addClickHandler(_ -> open(player, filter,
-                        sort == ListingDao.Sort.NEWEST ? ListingDao.Sort.CHEAPEST : ListingDao.Sort.NEWEST, 0))
-                .build());
-
-        List<String> loreTemplate = config != null ? config.getStringList("items.listing.lore") : List.of();
-        int slot = CONTENT_START;
-        for (Listing listing : listings) {
-            ItemStack display = buildListingIcon(listing, loreTemplate, player);
-            gui.setItem(slot, Item.builder().setItemProvider(display)
-                    .addClickHandler(_ -> new ListingDetailGUI(services, () -> open(player, filter, sort, page))
-                            .open(player, listing.id()))
-                    .build());
-            slot++;
-        }
-
-        if (page > 0) {
-            gui.setItem(PREVIOUS_SLOT, configButton(config, "items.previous-page", player, Material.ARROW,
-                    "<gray>ᴘʀᴇᴠɪᴏᴜs", () -> open(player, filter, sort, page - 1)));
-        }
-        if (hasNext) {
-            gui.setItem(NEXT_SLOT, configButton(config, "items.next-page", player, Material.ARROW,
-                    "<gray>ɴᴇxᴛ", () -> open(player, filter, sort, page + 1)));
-        }
-        ItemStack indicator = configItem(config, "items.page-indicator", player, Material.PAPER,
-                "<gray>ᴘᴀɢᴇ <gold>%page%", Map.of("%page%", String.valueOf(page + 1)));
-        gui.setItem(PAGE_INDICATOR_SLOT, Item.builder().setItemProvider(indicator).build());
-
-        String titleStr = config != null ? config.getString("title", "Underground Market") : "Underground Market";
-        Window.builder()
-                .setViewer(player)
-                .setUpperGui(gui)
-                .setTitle(GuiUtil.title(player, titleStr, Map.of(), gui.getHeight()))
-                .build()
-                .open();
+    private static List<Listing> after(int skipped, List<Listing> listings) {
+        return listings.subList(Math.min(skipped, listings.size()), listings.size());
     }
 
-    private void buildCategoryTabs(Gui gui, @Nullable ConfigurationSection config, Player player,
-                                   Filter active, ListingDao.Sort sort) {
-        int slot = 1;
-        gui.setItem(slot++, configButton(config, "items.tab-all", player, Material.CHEST, "<gold>ᴀʟʟ ɢᴏᴏᴅs",
-                () -> open(player, Filter.all(), sort, 0)));
+    private void render(Player player, Filter filter, ListingDao.Sort sort, int page, List<Listing> fetched) {
+        boolean hasNext = fetched.size() > PAGE_SIZE;
+        List<Listing> listings = hasNext ? fetched.subList(0, PAGE_SIZE) : fetched;
+        boolean cheapest = sort == ListingDao.Sort.CHEAPEST;
+        String open = openTab(filter);
 
-        ConfigurationSection categories = services.config().categories();
-        if (categories != null) {
-            for (String id : categories.getKeys(false)) {
-                if (slot >= SEARCH_SLOT - 1) break;
-                ConfigurationSection section = categories.getConfigurationSection(id);
-                Material icon = section != null
-                        ? materialOr(section.getString("icon"), Material.BOOK)
-                        : Material.BOOK;
-                ItemStack tab = plainItem(icon, "<gray>" + GuiUtil.prettify(id));
-                GuiUtil.styleButton(tab, "tab");
-                gui.setItem(slot++, Item.builder().setItemProvider(tab)
-                        .addClickHandler(_ -> open(player, Filter.category(id), sort, 0))
-                        .build());
-            }
+        Art art = BrowseArt.draw(new BrowseArt.State(open, listings.size(), cheapest, onBack != null, page > 0, hasNext));
+        Menu menu = new Menu(player, art, BrowseArt.TITLE);
+        for (String tab : BrowseArt.TABS) {
+            Filter goods = tab.equals(BrowseArt.ALL) ? Filter.all() : Filter.category(tab);
+            menu.button(art.slots(tab), tabTip(tab, tab.equals(open)), () -> open(player, goods, sort, 0));
         }
-        gui.setItem(slot, configButton(config, "items.tab-beyonder", player, Material.ENCHANTED_BOOK,
-                "<dark_purple>ʙᴇʏᴏɴᴅᴇʀ ɢᴏᴏᴅs",
-                () -> open(player, Filter.category(ItemInspector.CATEGORY_BEYONDER), sort, 0)));
+
+        ConfigurationSection config = services.config().guiSection("browse-gui");
+        List<String> loreTemplate = config != null ? config.getStringList("items.listing.lore") : List.of();
+        int slot = BrowseArt.FIRST_OFFER;
+        for (Listing listing : listings) {
+            menu.item(slot++, buildListingIcon(listing, loreTemplate, player), () ->
+                    new ListingDetailGUI(services, () -> open(player, filter, sort, page)).open(player, listing.id()));
+        }
+        if (listings.isEmpty()) {
+            menu.reading(art.slots("empty"), Menu.tip(Material.GLASS_BOTTLE, "No offers here", "Look under another tab, or come back later"));
+        }
+
+        if (onBack != null) menu.button(art.slots("back"), Menu.tip(Material.ARROW, "Back"), onBack);
+        menu.button(art.slots("search"), Menu.tip(Material.COMPASS, "Search", "Find an offer by its name"),
+                () -> openSearch(player, filter, sort));
+        menu.button(art.slots("sort"), Menu.tip(Material.HOPPER, cheapest ? "Cheapest first" : "Newest first",
+                cheapest ? "Click for the newest first" : "Click for the cheapest first"),
+                () -> open(player, filter, cheapest ? ListingDao.Sort.NEWEST : ListingDao.Sort.CHEAPEST, 0));
+        if (art.shows("previous")) {
+            turn(menu, art, "previous", "Previous page", page, page > 0, "This is the first page.",
+                    () -> open(player, filter, sort, page - 1));
+            turn(menu, art, "next", "Next page", page, hasNext, "This is the last page.",
+                    () -> open(player, filter, sort, page + 1));
+        }
+        menu.open();
+    }
+
+    private static void turn(Menu menu, Art art, String key, String name, int page, boolean there, String end, Runnable click) {
+        ItemStack tip = Menu.tip(there ? Material.ARROW : Material.GRAY_DYE, name, "You are on page " + (page + 1));
+        if (there) menu.button(art.slots(key), tip, click);
+        else menu.locked(art.slots(key), tip, end);
+    }
+
+    /** The tab whose goods {@code filter} shows, or null for a search, a pathway or a stall. */
+    private static @Nullable String openTab(Filter filter) {
+        if (filter.query() != null || filter.pathway() != null || filter.plotId() != null || filter.coiUnaligned()) return null;
+        return filter.category() == null ? BrowseArt.ALL : filter.category();
+    }
+
+    private ItemStack tabTip(String tab, boolean open) {
+        ConfigurationSection categories = services.config().categories();
+        Material icon = switch (tab) {
+            case BrowseArt.ALL -> Material.CHEST;
+            case ItemInspector.CATEGORY_BEYONDER -> Material.ENCHANTED_BOOK;
+            default -> materialOr(categories != null ? categories.getString(tab + ".icon") : null, Material.BOOK);
+        };
+        String name = switch (tab) {
+            case BrowseArt.ALL -> "All goods";
+            case ItemInspector.CATEGORY_BEYONDER -> "Beyonder goods";
+            default -> GuiUtil.prettify(tab);
+        };
+        return Menu.tip(icon, name, open ? "You are looking at these" : "Click to look at these");
     }
 
     private void openSearch(Player player, Filter filter, ListingDao.Sort sort) {
         String[] latest = {""};
         boolean[] navigated = {false};
+        long opened = System.nanoTime();
         Gui upperGui = Gui.builder()
                 .setStructure("i # r")
                 .addIngredient('i', Item.builder().setItemProvider(new ItemStack(Material.PAPER)).build())
                 .addIngredient('#', GuiUtil.emptyPane(Material.GRAY_STAINED_GLASS_PANE))
                 .addIngredient('r', Item.builder().setItemProvider(new ItemStack(Material.COMPASS))
                         .addClickHandler(_ -> {
-                            if (latest[0].isBlank()) return;
+                            if (!Menu.settled(opened)) return;
+                            if (latest[0].isBlank()) {
+                                Menu.refuse(player, "Type a name first.");
+                                return;
+                            }
+                            Menu.click(player);
                             navigated[0] = true;
                             open(player, Filter.search(latest[0].trim()), sort, 0);
                         })
@@ -230,7 +210,7 @@ public class MarketBrowseGUI {
                 .setResultAlwaysValid(true)
                 .addRenameHandler(text -> latest[0] = text)
                 .addCloseHandler(_ -> {
-                    if (!navigated[0]) open(player, filter, sort, 0);
+                    if (!navigated[0]) MarketMenus.comeBack(player, () -> open(player, filter, sort, 0));
                 })
                 .build()
                 .open();

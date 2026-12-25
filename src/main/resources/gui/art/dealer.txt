@@ -1,0 +1,24 @@
+part clock 13 13 13 37,55,73,91,109
+part divider 1 12 1 38,56,74,92,110
+part left 16 17 16 36,54,72,90,108
+part offer 160 17 160 18,36,54,72,90
+part offer_off 160 17 160 18,36,54,72,90
+part right 16 17 16 108
+part shipment 160 16 160 36,54,72,90,108
+part shipment_short 142 16 142 36,54,72,90,108
+line 23
+line 24
+line 40
+line 41
+line 42
+line 58
+line 59
+line 60
+line 76
+line 77
+line 78
+line 94
+line 95
+line 96
+line 112
+line 113

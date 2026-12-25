@@ -602,9 +602,7 @@ messages:
 # falls back to sensible built-ins when a section or item is missing)
 # ---------------------------------------------------------------------------
 browse-gui:
-  title: "ᴜɴᴅᴇʀɢʀᴏᴜɴᴅ ᴍᴀʀᴋᴇᴛ"
   search-title: "sᴇᴀʀᴄʜ ᴛʜᴇ ʙᴀᴢᴀᴀʀ"
-  background: GRAY_STAINED_GLASS_PANE
   items:
     listing:
       # %seller% never resolves to a name — see `listing-seller-anonymous` under
@@ -614,10 +612,6 @@ browse-gui:
         - ""
         - "<gold>%price%"
         - "<gray>ᴇxᴘɪʀᴇs ɪɴ %expires%"
-
-detail-gui:
-  title: "ɪɴsᴘᴇᴄᴛ ᴏꜰꜰᴇʀ"
-  background: GRAY_STAINED_GLASS_PANE
 
 broker-gui:
   title: "ᴛʜᴇ ꜰᴇɴᴄᴇ"
@@ -672,9 +666,6 @@ informant-gui:
       name: "<gray>\"ɴᴏᴛʜɪɴɢ ᴍʏsᴛɪᴄᴀʟ ᴏɴ ᴛʜᴇ sʜᴇʟᴠᴇs ᴛᴏᴅᴀʏ...\""
 
 dealer-gui:
-  title: "ᴛʜᴇ ᴄᴜʀɪᴏ ᴅᴇᴀʟᴇʀ"
-  confirm-title: "sᴇᴀʟ ᴛʜᴇ ᴅᴇᴀʟ?"
-  background: GRAY_STAINED_GLASS_PANE
   items:
     offer:
       lore:
@@ -685,11 +676,6 @@ dealer-gui:
       lore:
         - ""
         - "<gray>sᴏʟᴅ ᴏᴜᴛ"
-    info:
-      material: CLOCK
-      name: "<dark_purple>ɴᴇxᴛ sʜɪᴘᴍᴇɴᴛ ɪɴ %next%"
-      lore:
-        - "<gray>ʏᴏᴜ ᴍᴀʏ ʙᴜʏ <white>%left%<gray> ᴍᴏʀᴇ ᴛᴏᴅᴀʏ"
 
 courier-gui:
   title: "ᴛʜᴇ ᴄᴏᴜʀɪᴇʀ ᴘᴏsᴛ"
@@ -706,8 +692,6 @@ courier-gui:
 
 plot-gui:
   title: "sᴛᴀʟʟs ᴛᴏ ʟᴇᴛ"
-  rent-title: "ᴛᴀᴋᴇ ᴛʜᴇ sᴛᴀʟʟ?"
-  manage-title: "ʏᴏᴜʀ sᴛᴀʟʟ"
   background: GRAY_STAINED_GLASS_PANE
   # Plot icon lore per status; %plot% %price% %period% %renter% %expires%
   lore:
