@@ -35,7 +35,8 @@ class DialogTest extends ArtTest {
         pictured.put("lwA_rent_full", MarketQuestions.rent("cherry", 2048, 7, 1, PURSE));
         pictured.put("lwA_stall_give_up", MarketQuestions.giveUp("icy"));
 
-        Map<String, Art> more = new HashMap<>(Map.of("pay locked", ShopArt.confirm(1, 5120, 0, -1, 0)));
+        Map<String, Art> more = new HashMap<>(Map.of("pay locked", ShopArt.confirm(1, 5120, 0, -1, 0),
+                "one coppet", ShopArt.confirm(1, 1, PURSE, -1, 0)));
         for (long balance : new long[]{0, 999L * 4096 + 4095, 9999L * 4096 + 4095, Integer.MAX_VALUE}) {
             more.put("confirm " + balance, ShopArt.confirm(3456, 999_999, balance, 99_999, 2304));
             more.put("offer " + balance, MarketQuestions.offer(999_999, 3456, "29d 23h", false, true, balance));
