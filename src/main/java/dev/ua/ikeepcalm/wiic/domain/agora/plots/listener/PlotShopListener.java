@@ -181,8 +181,9 @@ public class PlotShopListener implements Listener {
 
     private void report(Player owner, PlotShop shop) {
         int stock = shops.stockOf(shop);
-        ChatUtil.send(owner, ChatUtil.MARKET, config.message("stall-report-goods", "Your counter sells <#7EC8E3>%item%")
-                .replace("%item%", shop.displayName() == null ? "nothing yet" : escaped(shop.displayName()))
+        ChatUtil.send(owner, ChatUtil.MARKET, shop.displayName() == null ? "Your counter sells nothing yet."
+                : config.message("stall-report-goods", "Your counter sells <#7EC8E3>%item%")
+                .replace("%item%", escaped(shop.displayName()))
                 .replace("%amount%", String.valueOf(shop.bundle())));
         ChatUtil.send(owner, ChatUtil.MARKET, config.message("stall-report-stock",
                         "<gray>In the chest: <white>%stock%</white>  ·  sold so far: <white>%sold%")
