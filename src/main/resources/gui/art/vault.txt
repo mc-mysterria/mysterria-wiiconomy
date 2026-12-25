@@ -1,0 +1,60 @@
+board black_4 4 190
+board black_5 5 190
+board black_6 6 190
+board golden_4 4 190
+board golden_5 5 190
+board golden_6 6 190
+part back_black 34 17 34 72,90,108
+part back_bronze 34 17 34 72,90,108
+part back_golden 34 17 34 72,90,108
+part card_black 52 35 52 18
+part card_bronze 52 35 52 18
+part card_golden 52 35 52 18
+part card_off_black 52 35 52 18
+part card_off_bronze 52 35 52 18
+part card_off_golden 52 35 52 18
+part coppet_big 15 15 15 22
+part empty_black 160 16 160 54
+part empty_bronze 160 16 160 54
+part empty_golden 160 16 160 54
+part lick_big 15 15 15 22
+part none_coppet_black 15 15 15 22
+part none_coppet_bronze 15 15 15 22
+part none_coppet_golden 15 15 15 22
+part none_lick_black 15 15 15 22
+part none_lick_bronze 15 15 15 22
+part none_lick_golden 15 15 15 22
+part none_verldor_black 15 15 15 22
+part none_verldor_bronze 15 15 15 22
+part none_verldor_golden 15 15 15 22
+part put_in 14 16 13 54
+part put_in_locked 16 16 16 54
+part scales 15 9 15 57,75,93
+part tidy_black 52 17 52 72,90,108
+part tidy_bronze 52 17 52 72,90,108
+part tidy_golden 52 17 52 72,90,108
+part total_black 70 16 70 72,90,108
+part total_bronze 70 16 70 72,90,108
+part total_golden 70 16 70 72,90,108
+part total_wide_black 124 16 124 72,90,108
+part total_wide_bronze 124 16 124 72,90,108
+part total_wide_golden 124 16 124 72,90,108
+part tray_1_black 164 18 164 53,71,89
+part tray_1_bronze 164 18 164 53,71,89
+part tray_1_golden 164 18 164 53,71,89
+part tray_2_black 164 36 164 53,71
+part tray_2_bronze 164 36 164 53,71
+part tray_2_golden 164 36 164 53,71
+part verldor_big 15 15 15 22
+line 26
+line 27
+line 41
+line 42
+line 76
+line 77
+line 78
+line 94
+line 95
+line 96
+line 112
+line 113

@@ -64,6 +64,11 @@ public class GuiUtil {
         return Bukkit.getPluginManager().isPluginEnabled("Nexo");
     }
 
+    /** False for a Bedrock player too: their client cannot draw our glyphs, and Floodgate gives them ids whose upper half is zero. */
+    public static boolean textured(Player player) {
+        return textured() && player.getUniqueId().getMostSignificantBits() != 0;
+    }
+
     public static Component title(Player player, String template, Map<String, String> extras, int rows) {
         Component text = MM.deserialize(replacePlaceholders(player, template, fitTitle(player, template, extras)));
         if (!textured() || template.contains("<glyph:")) return text;
@@ -113,7 +118,10 @@ public class GuiUtil {
     }
 
     public static ItemStack emptyPane(Material material) {
-        if (textured()) return ItemStack.empty();
+        return textured() ? ItemStack.empty() : pane(material);
+    }
+
+    public static ItemStack pane(Material material) {
         ItemStack pane = new ItemStack(material);
         pane.editMeta(meta -> meta.displayName(Component.empty()));
         return pane;
