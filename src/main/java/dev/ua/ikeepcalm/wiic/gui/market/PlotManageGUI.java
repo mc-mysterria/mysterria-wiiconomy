@@ -139,22 +139,20 @@ public class PlotManageGUI {
             Menu menu = new Menu(player, art, "Take the Stall?");
             goods(menu, art, region, "For rent");
             menu.reading(art.slots("terms"), Menu.tip(Material.GOLD_NUGGET, "The rent",
-                    "<#fff9e6>" + MarketMenus.price(price), "Paid for " + days + (days == 1 ? " day" : " days")));
+                    Menu.value(CoinUtil.priceText(price)), "Paid for " + days + (days == 1 ? " day" : " days")));
             menu.reading(art.slots("purse"), MarketMenus.purse(balance));
 
-            long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
             String no = full ? "You hold as many stalls as you may" : balance < price ? "Your purse is too light" : null;
-            menu.button(art.slots("rent"), MarketMenus.yes("Rent", "For " + MarketMenus.price(price), no), () -> {
-                if (System.currentTimeMillis() < armAt) return;
-                menu.finish();
+            menu.decide(art.slots("rent"), MarketMenus.yes("Rent", "For " + CoinUtil.priceText(price), no),
+                    services.config().confirmArmMs(), () -> {
                 if (repriced(player, price)) {
                     openRentConfirm(player, region);
                     return;
                 }
-                Inventory from = MarketMenus.here(player);
+                Inventory from = Menu.here(player);
                 services.plots().rent(player, region.id(), result -> {
                     player.sendMessage(MM.deserialize(rentMessage(result, region)));
-                    if (!MarketMenus.left(player, from)) open(player);
+                    if (!Menu.left(player, from)) open(player);
                 });
             });
             menu.button(art.slots("cancel"), MarketMenus.cancel("Back to the stalls"), () -> {
@@ -195,19 +193,17 @@ public class PlotManageGUI {
                 : Menu.tip(Material.CLOCK, "Your rent", "Paid for another " + time));
         menu.reading(art.slots("purse"), MarketMenus.purse(balance));
 
-        long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
-        menu.button(art.slots("pay"), MarketMenus.yes("Pay rent", "For " + MarketMenus.price(price),
-                balance < price ? "Your purse is too light for " + MarketMenus.price(price) : null), () -> {
-            if (System.currentTimeMillis() < armAt) return;
-            menu.finish();
+        menu.decide(art.slots("pay"), MarketMenus.yes("Pay rent", "For " + CoinUtil.priceText(price),
+                balance < price ? "Your purse is too light for " + CoinUtil.priceText(price) : null),
+                services.config().confirmArmMs(), () -> {
             if (repriced(player, price)) {
                 openManage(player, region);
                 return;
             }
-            Inventory from = MarketMenus.here(player);
+            Inventory from = Menu.here(player);
             services.plots().extend(player, region.id(), result -> {
                 player.sendMessage(MM.deserialize(extendMessage(result, region)));
-                if (!MarketMenus.left(player, from)) openManage(player, region);
+                if (!Menu.left(player, from)) openManage(player, region);
             });
         });
         menu.button(art.slots("give_up"), Menu.tip(Material.BARRIER, "Give up the stall", "Asks once more before it is gone"), () -> {
@@ -228,17 +224,15 @@ public class PlotManageGUI {
         menu.reading(art.slots("terms"), Menu.tip(Material.CHEST, "Your goods go to your stash",
                 "What you built is cleared away", "Rent you have paid is not returned"));
 
-        long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
-        menu.button(art.slots("give_up"), MarketMenus.yes("Give up", "The stall is free for others at once", null), () -> {
-            if (System.currentTimeMillis() < armAt) return;
-            menu.finish();
-            Inventory from = MarketMenus.here(player);
+        menu.decide(art.slots("give_up"), MarketMenus.yes("Give up", "The stall is free for others at once", null),
+                services.config().confirmArmMs(), () -> {
+            Inventory from = Menu.here(player);
             services.plots().release(player, region.id(), success -> {
                 player.sendMessage(MM.deserialize(services.config().message(
                         success ? "plot-released" : "plot-release-failed",
                         success ? "<gray>The warden takes back the keys. Anything you left is in your stash."
                                 : "<red>The warden is still settling that stall.")));
-                if (!MarketMenus.left(player, from)) open(player);
+                if (!Menu.left(player, from)) open(player);
             });
         });
         menu.button(art.slots("cancel"), MarketMenus.cancel("Back to your stall"), () -> {

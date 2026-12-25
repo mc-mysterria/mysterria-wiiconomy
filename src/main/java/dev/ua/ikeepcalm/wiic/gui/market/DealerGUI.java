@@ -6,6 +6,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.market.service.MarketServices;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
@@ -60,7 +61,7 @@ public class DealerGUI {
         Menu menu = new Menu(player, art, DealerArt.TITLE);
         for (int row = 0; row < items.size(); row++) offer(menu, art, player, page, row, items.get(row), stocks.get(items.get(row)));
         menu.reading(art.slots("shipment"), Menu.tip(Material.CLOCK, "Next shipment in " + next,
-                left == Integer.MAX_VALUE ? "Buy as much as you like" : "You may buy <#fff9e6>" + left + "</#fff9e6> more today"));
+                left == Integer.MAX_VALUE ? "Buy as much as you like" : "You may buy " + Menu.value(left) + " more today"));
         if (art.shows("page")) {
             boolean forward = page + 1 < pages;
             menu.button(art.slots("page"), Menu.tip(Material.ARROW, forward ? "More offers" : "The first offers",
@@ -91,23 +92,20 @@ public class DealerGUI {
                 return;
             }
             int left = services.dealer().purchasesLeft(player.getUniqueId());
+            String price = CoinUtil.priceText(item.getPrice());
             Art art = MarketQuestions.deal(item.getPrice(), stock, left, balance);
             Menu menu = new Menu(player, art, "Seal the Deal?");
-            menu.onClose(() -> MarketMenus.comeBack(player, () -> open(player, page)));
+            menu.onClose(() -> Menu.comeBack(player, () -> open(player, page)));
 
             ItemStack icon = icon(item, services.config().guiSection("dealer-gui"), "items.offer.lore", OFFER_LORE, stock);
             menu.reading(art.slots("goods"), MarketMenus.tooltip(icon));
             menu.item(Dialog.GOODS, icon, () -> {});
-            menu.reading(art.slots("terms"), Menu.tip(Material.GOLD_NUGGET, "The price", "<#fff9e6>" + price(item), DealerArt.today(left)));
+            menu.reading(art.slots("terms"), Menu.tip(Material.GOLD_NUGGET, "The price", Menu.value(price), DealerArt.today(left)));
             menu.reading(art.slots("purse"), MarketMenus.purse(balance));
 
-            long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
             String no = left <= 0 ? "You have bought enough today" : balance < item.getPrice() ? "Your purse is too light" : null;
-            menu.button(art.slots("buy"), MarketMenus.yes("Buy", "For " + price(item), no), () -> {
-                if (System.currentTimeMillis() < armAt) return;
-                menu.finish();
-                buy(player, item, page);
-            });
+            menu.decide(art.slots("buy"), MarketMenus.yes("Buy", "For " + price, no), services.config().confirmArmMs(),
+                    () -> buy(player, item, page));
             menu.button(art.slots("cancel"), MarketMenus.cancel("Back to the offers"), () -> {
                 menu.finish();
                 open(player, page);
@@ -123,7 +121,7 @@ public class DealerGUI {
             open(player, page);
             return;
         }
-        Inventory from = MarketMenus.here(player);
+        Inventory from = Menu.here(player);
         services.dealer().purchase(player, item.getId(), result -> {
             if (result.success()) {
                 services.feedback().dealStruck(player);
@@ -131,7 +129,7 @@ public class DealerGUI {
             } else {
                 refuse(player, result);
             }
-            if (!MarketMenus.left(player, from)) open(player, page);
+            if (!Menu.left(player, from)) open(player, page);
         });
     }
 
@@ -144,7 +142,7 @@ public class DealerGUI {
                            List<String> fallback, int stock) {
         List<String> template = config != null && config.isList(lorePath) ? config.getStringList(lorePath) : fallback;
         ItemStack icon = item.item();
-        String price = price(item);
+        String price = CoinUtil.priceText(item.getPrice());
         icon.editMeta(meta -> {
             List<Component> lore = new ArrayList<>();
             List<Component> existing = meta.lore();
@@ -156,10 +154,6 @@ public class DealerGUI {
             meta.lore(lore);
         });
         return icon;
-    }
-
-    private static String price(DealerItem item) {
-        return MarketMenus.price(item.getPrice());
     }
 
     private void tell(Player player, DealResult result) {

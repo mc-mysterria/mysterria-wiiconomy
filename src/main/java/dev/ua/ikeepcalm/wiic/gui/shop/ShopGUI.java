@@ -21,7 +21,7 @@ public class ShopGUI {
 
     public void open(Player player) {
         ShopVisit visit = new ShopVisit(services, player);
-        visit.refresh(Menu.current(player), () -> show(visit));
+        visit.refresh(Menu.here(player), () -> show(visit));
     }
 
     private void show(ShopVisit visit) {

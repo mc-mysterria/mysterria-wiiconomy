@@ -17,9 +17,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import xyz.xenondevs.invui.window.Window;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -48,15 +48,15 @@ public class VaultGUI {
     }
 
     public void openVault(Player player, Runnable onClose) {
-        Window from = Menu.current(player);
+        Inventory from = Menu.here(player);
         VaultUtil.getWalletData(player.getUniqueId()).thenAccept(data ->
                 Bukkit.getScheduler().runTask(WIIC.INSTANCE, () ->
                         ifStillIn(from, player, () -> show(player, data, onClose), onClose)));
     }
 
     /** Runs {@code next} only if the player's window is still {@code from}: nobody who closed it is pulled back in. */
-    private static void ifStillIn(Window from, Player player, Runnable next, Runnable onClose) {
-        (player.isConnected() && Menu.current(player) == from ? next : onClose).run();
+    private static void ifStillIn(Inventory from, Player player, Runnable next, Runnable onClose) {
+        (Menu.left(player, from) ? onClose : next).run();
     }
 
     private void show(Player player, WalletData data, Runnable onClose) {
@@ -85,7 +85,7 @@ public class VaultGUI {
                         "You have no " + NAMES[i] + " in your wallet.");
                 continue;
             }
-            menu.button(art.slots(metal), Menu.tip(CoinUtil.getCoin(metal, Math.min(count, 64)), NAMES[i], "In your wallet: <#fff9e6>" + count,
+            menu.button(art.slots(metal), Menu.tip(CoinUtil.getCoin(metal, Math.min(count, 64)), NAMES[i], "In your wallet: " + Menu.value(count),
                     state == VaultArt.Coins.ON ? "Click to take them out" : "You cannot take them out now"), () -> takeOut(menu, player, metal, count, onClose));
         }
 
@@ -118,7 +118,7 @@ public class VaultGUI {
             new WalletGUI(priceAppraiser, soldItemsManager).reopen(player, onClose);
         });
         menu.reading(art.slots("total"), Menu.tip(Material.BUNDLE, "Your balance",
-                "<#fff9e6>" + VaultArt.spaced(vault.total) + "</#fff9e6> coppets in your wallet"));
+                Menu.value(VaultArt.spaced(vault.total)) + " coppets in your wallet"));
         if (art.shows("tidy")) {
             menu.button(art.slots("tidy"), Menu.tip(Material.GOLD_NUGGET, "Tidy coins",
                     "Combine coin stacks into fresh stacks under today's mark."), () -> {
@@ -237,7 +237,7 @@ public class VaultGUI {
 
     /** Back to the vault when the money has moved, if the player still waits in the window they clicked. */
     private Runnable backHere(Player player, Runnable onClose) {
-        Window from = Menu.current(player);
+        Inventory from = Menu.here(player);
         return () -> ifStillIn(from, player, () -> openVault(player, onClose), onClose);
     }
 

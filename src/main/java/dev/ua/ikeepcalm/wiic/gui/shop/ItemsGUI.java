@@ -4,6 +4,7 @@ import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopPricing;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -50,29 +51,24 @@ class ItemsGUI {
         });
         menu.reading(art.slots("purse"), visit.purse());
         if (pages > 1) {
-            turn(menu, art, "previous", "Previous page", page - 1, pages, "This is the first page.");
-            turn(menu, art, "next", "Next page", page + 1, pages, "This is the last page.");
+            String here = "You are on page " + (page + 1) + " of " + pages;
+            menu.turn(art.slots("previous"), "Previous page", here, page > 0 ? null : "This is the first page.", () -> turn(menu, page - 1));
+            menu.turn(art.slots("next"), "Next page", here, page < pages - 1 ? null : "This is the last page.", () -> turn(menu, page + 1));
         }
         menu.open();
     }
 
-    private void turn(Menu menu, Art art, String key, String name, int to, int pages, String none) {
-        if (to < 0 || to >= pages) {
-            menu.locked(art.slots(key), Menu.tip(Material.GRAY_DYE, name, none), none);
-            return;
-        }
-        menu.button(art.slots(key), Menu.tip(Material.PAPER, name, "Page " + (to + 1) + " of " + pages), () -> {
-            menu.finish();
-            show(to);
-        });
+    private void turn(Menu menu, int page) {
+        menu.finish();
+        show(page);
     }
 
     private String[] lore(ShopEntry entry, long price) {
-        String each = "Price each: " + ShopVisit.value(ShopVisit.coins(price));
+        String each = "Price each: " + Menu.value(CoinUtil.priceText(price));
         int stack = entry.material().getMaxStackSize();
         long shards = visit.services.pricing().shardPrice(entry.material(), stack);
         if (shards < 0) return new String[]{each, "Click to choose how many"};
-        return new String[]{each, "Or Energy Shards: " + ShopVisit.value(shards) + " for " + ShopVisit.value(stack),
+        return new String[]{each, "Or Energy Shards: " + Menu.value(shards) + " for " + Menu.value(stack),
                 "Click to choose how many"};
     }
 }

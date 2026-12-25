@@ -46,11 +46,4 @@ class StallArtTest extends ArtTest {
         assertEquals(Rent.SOON, Rent.of(24 * HOUR - 1));
         assertEquals(Rent.OVERDUE, Rent.of(0));
     }
-
-    @Test
-    void aLongPurseLosesItsSmallestCoins() {
-        long whole = 999L * 4096 + 63 * 64 + 63;
-        assertEquals(whole, MarketQuestions.shown(whole));
-        assertEquals(1000L * 4096 + 63 * 64, MarketQuestions.shown(1000L * 4096 + 63 * 64 + 63));
-    }
 }

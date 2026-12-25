@@ -13,6 +13,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import xyz.xenondevs.invui.gui.Gui;
 import xyz.xenondevs.invui.item.Item;
@@ -134,12 +135,12 @@ public class WalletGUI {
      * Used by SettingsGUI to navigate back after a theme change, and by the vault's Back.
      */
     public void reopen(Player player, Runnable onClose) {
-        Window from = Menu.current(player);
+        Inventory from = Menu.here(player);
         Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
             if (WIIC.getEcon() == null) return;
             BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId());
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
-                if (Menu.current(player) == from) open(player, balance, onClose);
+                if (!Menu.left(player, from)) open(player, balance, onClose);
                 else onClose.run();
             });
         });

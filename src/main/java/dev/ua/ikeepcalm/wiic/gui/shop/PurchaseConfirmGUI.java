@@ -5,18 +5,17 @@ import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.PurchaseService;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
-import dev.ua.ikeepcalm.wiic.gui.window.Dialog.Term;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.ShardUtil;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import xyz.xenondevs.invui.window.Window;
 
-import static dev.ua.ikeepcalm.wiic.gui.shop.ShopVisit.coins;
-import static dev.ua.ikeepcalm.wiic.gui.shop.ShopVisit.value;
+import static dev.ua.ikeepcalm.wiic.gui.window.Menu.value;
+import static dev.ua.ikeepcalm.wiic.utils.CoinUtil.priceText;
 
 /**
  * Final {@code /shop} question, the second of the two required confirmations (the first being "Continue" on
@@ -24,7 +23,7 @@ import static dev.ua.ikeepcalm.wiic.gui.shop.ShopVisit.value;
  * blocks that Energy Shards can buy get a second button that pays with shards.
  *
  * <p>The pay buttons ignore clicks until {@code limits.confirm-arm-ms} has passed, so a click carried over from the
- * window before cannot land on them, and {@link Menu#finish} lets only the first accepted click through.
+ * window before cannot land on them, and {@link Menu#decide} lets only the first accepted click through.
  */
 @RequiredArgsConstructor
 class PurchaseConfirmGUI {
@@ -53,30 +52,28 @@ class PurchaseConfirmGUI {
 
         Art art = ShopArt.confirm(amount, total, visit.balance, shards, carried);
         Menu menu = new Menu(player, art, "Confirm Purchase");
-        long armAt = System.currentTimeMillis() + config.confirmArmMs();
+        menu.onClose(() -> Menu.comeBack(player, onBack));
 
         String goods = amount + " x " + entry.displayName();
-        String cost = "Total: " + value(coins(total));
+        String cost = "Total: " + value(priceText(total));
         String shardCost = "Energy Shards: " + value(shards);
         String carry = "You carry: " + value(carried);
-        String each = "Price each: " + value(coins(unitPrice));
+        String each = "Price each: " + value(priceText(unitPrice));
         menu.reading(art.slots("goods"), Menu.tip(Material.PAPER, goods, each));
         menu.item(Dialog.GOODS, Menu.tip(new ItemStack(entry.material()), goods, each), () -> {});
         menu.reading(art.slots("terms"), shards < 0 ? Menu.tip(Material.GOLD_NUGGET, "Price", cost)
                 : Menu.tip(Material.GOLD_NUGGET, "Price", cost, "Or " + shardCost));
         menu.reading(art.slots("purse"), shards < 0 ? visit.purse()
-                : Menu.tip(Material.BUNDLE, "Your balance", value(coins(visit.balance)), "Energy Shards you carry: " + value(carried)));
+                : Menu.tip(Material.BUNDLE, "Your balance", value(priceText(visit.balance)), "Energy Shards you carry: " + value(carried)));
 
         int[] pay = art.slots(shards < 0 ? "pay" : "coins");
         if (poor) {
             menu.button(pay, Menu.tip(Material.GRAY_WOOL, "Pay with coins", goods, cost, "<#ff8a76>More than you have"),
-                    () -> visit.refresh(Menu.current(player), () -> lookAgain(menu, total <= visit.balance,
+                    () -> visit.refresh(Menu.here(player), () -> lookAgain(menu, total <= visit.balance,
                             config.message("insufficient-funds", "<red>You don't have enough money for this purchase."))));
         } else {
-            menu.button(pay, Menu.tip(Material.LIME_WOOL, "Pay with coins", goods, cost, "Click to buy"), () -> {
-                if (System.currentTimeMillis() < armAt) return;
-                menu.finish();
-                Window from = Menu.current(player);
+            menu.decide(pay, Menu.tip(Material.LIME_WOOL, "Pay with coins", goods, cost, "Click to buy"), config.confirmArmMs(), () -> {
+                Inventory from = Menu.here(player);
                 visit.services.purchaseService().purchase(player, entry.material(), amount, unitPrice,
                         outcome -> settle(from, outcome, false));
             });
@@ -86,12 +83,9 @@ class PurchaseConfirmGUI {
                     () -> lookAgain(menu, shards <= ShardUtil.count(player),
                             config.message("insufficient-shards", "<red>You do not carry enough Energy Shards for this purchase.")));
         } else if (shards >= 0) {
-            menu.button(art.slots("shards"), Menu.tip(Material.AMETHYST_SHARD, "Pay with Energy Shards", goods, shardCost, carry, "Click to buy"), () -> {
-                if (System.currentTimeMillis() < armAt) return;
-                menu.finish();
-                settle(Menu.current(player), visit.services.purchaseService()
-                        .purchaseWithShards(player, entry.material(), amount, shards), true);
-            });
+            menu.decide(art.slots("shards"), Menu.tip(Material.AMETHYST_SHARD, "Pay with Energy Shards", goods, shardCost, carry, "Click to buy"),
+                    config.confirmArmMs(), () -> settle(Menu.here(player), visit.services.purchaseService()
+                            .purchaseWithShards(player, entry.material(), amount, shards), true));
         }
         menu.button(art.slots("cancel"), Menu.tip(Material.RED_WOOL, "Cancel", "Back to the quantity"), () -> {
             menu.finish();
@@ -111,7 +105,7 @@ class PurchaseConfirmGUI {
     }
 
     /** Tells the outcome, and goes back to the quantity only if the player still waits in the window they clicked. */
-    private void settle(Window from, PurchaseService.PurchaseOutcome outcome, boolean paidInShards) {
+    private void settle(Inventory from, PurchaseService.PurchaseOutcome outcome, boolean paidInShards) {
         Player player = visit.player;
         ShopConfig config = visit.services.config();
         switch (outcome.result()) {
@@ -121,7 +115,7 @@ class PurchaseConfirmGUI {
                         : config.message("purchase-success", "<green>Bought %amount%x %item% for %total%."))
                         .replace("%amount%", String.valueOf(amount))
                         .replace("%item%", entry.displayName())
-                        .replace("%total%", paidInShards ? String.valueOf(outcome.chargedTotal()) : coins(outcome.chargedTotal()));
+                        .replace("%total%", paidInShards ? String.valueOf(outcome.chargedTotal()) : priceText(outcome.chargedTotal()));
                 player.sendMessage(MM.deserialize(msg));
                 if (outcome.droppedStacks() > 0) {
                     player.sendMessage(MM.deserialize(config.message("inventory-full-drop",

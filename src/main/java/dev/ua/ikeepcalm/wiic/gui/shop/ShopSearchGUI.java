@@ -1,6 +1,5 @@
 package dev.ua.ikeepcalm.wiic.gui.shop;
 
-import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
@@ -10,7 +9,6 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.ItemStack;
 import xyz.xenondevs.invui.gui.Gui;
 import xyz.xenondevs.invui.item.Item;
@@ -68,10 +66,7 @@ class ShopSearchGUI {
                 .setTextFieldAlwaysEnabled(true)
                 .setResultAlwaysValid(true)
                 .addRenameHandler(text -> latest[0] = text)
-                .addCloseHandler(reason -> {
-                    // InvUI opens no window from inside a close handler
-                    if (reason == InventoryCloseEvent.Reason.PLAYER) player.getScheduler().run(WIIC.INSTANCE, _ -> onBack.run(), null);
-                })
+                .addCloseHandler(_ -> Menu.comeBack(player, onBack))
                 .build()
                 .open();
     }

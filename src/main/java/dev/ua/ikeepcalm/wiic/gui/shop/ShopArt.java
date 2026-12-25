@@ -9,7 +9,7 @@ import java.util.List;
 
 /** The pictures of the Builders' Market: its categories, the families of one, the blocks of a family, the quantity,
  * the question to pay. */
-class ShopArt {
+public class ShopArt {
 
     static final String TITLE = "Builders' Market";
     static final String[] CARDS = {"wood", "stone", "color", "nature", "nether_end", "decoration", "misc", "search"};
@@ -20,14 +20,13 @@ class ShopArt {
     static final int MOST_FAMILIES = 3 * SHELF;
 
     private static final int[] CARD_COLUMNS = {0, 2, 5, 7};
-    private static final int TITLE_ROOM = 166;
 
     static Art categories(long balance, String index) {
         Art art = new Art("shop", "bronze_6");
         for (int i = 0; i < CARDS.length; i++) {
             art.cover(CARDS[i], CARDS[i], 8 + 18 * CARD_COLUMNS[i % 4], 18 + 36 * (i / 4));
         }
-        long shown = fit(balance, 80);
+        long shown = Art.fit(balance, 80);
         art.cover("purse", "purse", 8, 90).put("wallet", 45, 93)
                 .price(shown, 7 + (90 - Art.priceWidth(shown)) / 2, 112, Art.CREAM);
         art.cover("index", "index", 98, 90).centred(index, 124, 112, Art.CREAM);
@@ -74,7 +73,7 @@ class ShopArt {
     }
 
     static String searchTitle(String query) {
-        return "Market » \"" + Art.cut(query, TITLE_ROOM - Art.width("Market » \"\"")) + "\"";
+        return "Market » \"" + Art.cut(query, Art.TITLE_ROOM - Art.width("Market » \"\"")) + "\"";
     }
 
     static Art quantity(int amount, int max, long each, long balance) {
@@ -85,7 +84,7 @@ class ShopArt {
             art.cover("plus_" + STEPS[i], "plus_" + STEPS[i] + (amount < max ? "" : "_off"), 117, y);
         }
         art.put("pick", 60, 18).area("pick", 3, 0, 3, 3).item(4).big(String.valueOf(amount), 88, 36, Art.CREAM);
-        long shown = fit(each, 48);
+        long shown = Art.fit(each, 48);
         int unit = Art.priceWidth(shown, 3) + 3 + Art.visible("each");
         boolean named = unit <= 48;
         int x = 88 - (named ? unit : Art.priceWidth(shown, 3)) / 2;
@@ -114,31 +113,24 @@ class ShopArt {
     }
 
     /** @param shards the price in Energy Shards, below 0 for a block they cannot buy */
-    static Art confirm(int amount, long total, long balance, long shards, int carried) {
+    public static Art confirm(int amount, long total, long balance, long shards, int carried) {
         boolean poor = total > balance;
         Term coins = Term.price(total, poor ? Art.BAD : Art.CREAM);
         Dialog dialog = new Dialog("x " + amount, true);
         if (shards < 0) {
-            return dialog.terms(coins).purse(fit(balance, 131), null, null).buttons(poor ? "pay_off" : "pay", "cancel").title("Confirm Purchase");
+            return dialog.terms(coins).purse(Art.fit(balance, 131), null, null).buttons(poor ? "pay_off" : "pay", "cancel").title("Confirm Purchase");
         }
         String note = String.valueOf(carried);
         boolean shardless = shards > carried;
         return dialog.terms(coins, Term.words("shard", String.valueOf(shards), shardless ? Art.BAD : Art.CREAM))
-                .purse(fit(balance, 110 - Art.visible(note)), "shard", note)
+                .purse(Art.fit(balance, 110 - Art.visible(note)), "shard", note)
                 .buttons(poor ? "coins_off" : "coins", shardless ? "shards_off" : "shards", "cancel").title("Confirm Purchase");
     }
 
     private static void purse(Art art, long balance, int x, int width, int walletY, int y) {
-        long shown = fit(balance, width - 26);
+        long shown = Art.fit(balance, width - 26);
         int left = x + (width - 16 - Art.priceWidth(shown)) / 2;
         art.put("wallet", left, walletY).price(shown, left + 16, y, Art.CREAM);
-    }
-
-    /** A balance too long for its place loses its smallest coins; the tooltip has all of it. */
-    static long fit(long coppets, int room) {
-        if (Art.priceWidth(coppets) > room && coppets > 64) coppets -= coppets % 64;
-        if (Art.priceWidth(coppets) > room && coppets > 4096) coppets -= coppets % 4096;
-        return coppets;
     }
 
     private static int shelves(int count) {

@@ -200,6 +200,12 @@ public class CoinUtil {
         return result;
     }
 
+    /** {@link #getFormattedPrice} as plain words, for a tooltip. */
+    public static String priceText(long coppets) {
+        return PlainTextComponentSerializer.plainText()
+                .serialize(getFormattedPrice(Math.clamp(coppets, 0, Integer.MAX_VALUE))).strip();
+    }
+
     // -------------------------------------------------------------------------
     // Mint marks
     // -------------------------------------------------------------------------

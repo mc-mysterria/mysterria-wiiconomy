@@ -5,6 +5,9 @@ import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.bukkit.Bukkit;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
@@ -13,7 +16,6 @@ import org.bukkit.inventory.ItemStack;
 import xyz.xenondevs.invui.gui.Gui;
 import xyz.xenondevs.invui.item.Item;
 import xyz.xenondevs.invui.window.Window;
-import xyz.xenondevs.invui.window.WindowManager;
 
 import java.util.Arrays;
 
@@ -34,7 +36,6 @@ public class Menu {
     private final Gui gui;
     private final Window window;
     private Component shown;
-    private Runnable tick;
     private Runnable onClose;
     private boolean finished;
     private long opened;
@@ -61,6 +62,11 @@ public class Menu {
         return icon;
     }
 
+    /** A number or a price inside the lore of a {@link #tip}. */
+    public static String value(Object value) {
+        return "<#fff9e6>" + value + "</#fff9e6>";
+    }
+
     private static Component line(String text) {
         return MM.deserialize(text).decoration(TextDecoration.ITALIC, false);
     }
@@ -71,6 +77,22 @@ public class Menu {
             click(player);
             action.run();
         });
+    }
+
+    /** A button that moves money or gives something up: one click only, and none before {@code armMs} have passed. */
+    public void decide(int[] slots, ItemStack tip, long armMs, Runnable action) {
+        button(slots, tip, () -> {
+            if (System.nanoTime() - opened < armMs * 1_000_000) return;
+            finish();
+            action.run();
+        });
+    }
+
+    /** A page key; {@code end} is why there is no such page, or null. */
+    public void turn(int[] slots, String name, String lore, String end, Runnable action) {
+        ItemStack tip = tip(end == null ? Material.ARROW : Material.GRAY_DYE, name, lore);
+        if (end == null) button(slots, tip, action);
+        else locked(slots, tip, end);
     }
 
     /** A button painted locked: the click says why. */
@@ -110,11 +132,6 @@ public class Menu {
         }
     }
 
-    /** Runs {@code refresh} once a second for as long as this window is open. Call before {@link #open}. */
-    public void everySecond(Runnable refresh) {
-        this.tick = refresh;
-    }
-
     public void open() {
         if (!textured) {
             for (int slot = 0; slot < gui.getSize(); slot++) {
@@ -123,20 +140,23 @@ public class Menu {
         }
         opened = System.nanoTime();
         window.open();
-        if (!window.isOpen()) {
-            leave();
-        } else if (tick != null) {
-            // the server ends it when the player quits or the plugin stops
-            player.getScheduler().runAtFixedRate(WIIC.INSTANCE, task -> {
-                if (!window.isOpen()) task.cancel();
-                else if (!finished) tick.run();
-            }, null, 20, 20);
-        }
+        if (!window.isOpen()) leave();
     }
 
-    /** What {@code player} has open now; compare it later to see whether they are still there. Null for no window of ours. */
-    public static Window current(Player player) {
-        return WindowManager.getInstance().getOpenWindow(player);
+    /** What {@code player} looks at now; ask {@link #left} with it once a wait is over. */
+    public static Inventory here(Player player) {
+        return player.getOpenInventory().getTopInventory();
+    }
+
+    public static boolean left(Player player, Inventory from) {
+        return !player.isConnected() || !here(player).equals(from);
+    }
+
+    /** Back from a closed window a tick later, because InvUI opens nothing while it closes; never over another window. */
+    public static void comeBack(Player player, Runnable back) {
+        Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
+            if (player.isConnected() && !player.isDead() && here(player).getType() == InventoryType.CRAFTING) back.run();
+        });
     }
 
     /** False in the first moments after {@code opened}: a double click must not press what appears under the cursor. */

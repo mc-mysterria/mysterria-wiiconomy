@@ -32,7 +32,7 @@ public class Art {
     private static final String SHARED = "common";
     private static final int BOARD_X = -7;
     private static final int TITLE_X = 8;
-    private static final int TITLE_ROOM = 166;
+    public static final int TITLE_ROOM = 166;
     private static final int COIN = 10;               // a coin and the pixel before its number
     private static final Map<Integer, Integer> WIDTHS = ArtSheet.resource("/gui/widths.txt").lines()
             .map(line -> line.split(" "))
@@ -188,6 +188,13 @@ public class Art {
 
     public static int priceWidth(long coppets) {
         return priceWidth(coppets, 4);
+    }
+
+    /** {@code coppets} without its smallest coins when it is too long for {@code room}; its tooltip has all of it. */
+    public static long fit(long coppets, int room) {
+        if (priceWidth(coppets) > room && coppets > 64) coppets -= coppets % 64;
+        if (priceWidth(coppets) > room && coppets > 4096) coppets -= coppets % 4096;
+        return coppets;
     }
 
     private static List<Coins> coins(long coppets) {

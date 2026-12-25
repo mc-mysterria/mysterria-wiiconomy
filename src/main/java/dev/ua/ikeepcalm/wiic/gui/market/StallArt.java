@@ -49,7 +49,7 @@ class StallArt {
         art.centred(Art.cut(state.stall, MarketQuestions.NAME_ROOM), 34, 40, Art.CREAM);
         rent(art, state.rent, state.rent.before + state.time);
         art.cover("purse", "purse", 8, 54).put("wallet", 13, 56);
-        art.price(MarketQuestions.shown(state.balance), 29, 59, Art.CREAM);
+        art.price(Art.fit(state.balance, MarketQuestions.PURSE_ROOM), 29, 59, Art.CREAM);
         art.cover("give_up", "give_up", 116, 54);
         art.put("seam", 8, 72).cover("back", "back_big", 8, 75);
         pay(art, state.price, state.balance < state.price);

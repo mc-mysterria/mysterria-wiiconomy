@@ -3,6 +3,7 @@ package dev.ua.ikeepcalm.wiic.gui.shop;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -75,7 +76,7 @@ class QuantityGUI {
             openTypeAmount();
         });
 
-        String price = "Price each: " + ShopVisit.value(ShopVisit.coins(each()));
+        String price = "Price each: " + Menu.value(CoinUtil.priceText(each()));
         menu.reading(art.slots("pick"), Menu.tip(Material.PAPER, amount + " x " + entry.displayName(), price));
         menu.item(4, new ItemStack(entry.material()), () -> {});
         menu.reading(art.slots("total"), Menu.tip(Material.GOLD_NUGGET, "Total", total()));
@@ -85,7 +86,7 @@ class QuantityGUI {
             onBack.run();
         });
         menu.button(art.slots("continue"), Menu.tip(Material.LIME_WOOL, "Continue", "You are asked once more before you pay"),
-                () -> visit.refresh(Menu.current(visit.player), () -> {
+                () -> visit.refresh(Menu.here(visit.player), () -> {
                     menu.finish();
                     new PurchaseConfirmGUI(visit, entry, amount, this::show).open();
                 }));
@@ -98,10 +99,10 @@ class QuantityGUI {
 
     private String[] total() {
         long total = each() * amount;
-        List<String> lore = new ArrayList<>(List.of(ShopVisit.value(ShopVisit.coins(total))));
+        List<String> lore = new ArrayList<>(List.of(Menu.value(CoinUtil.priceText(total))));
         long shards = visit.services.pricing().shardPrice(entry.material(), amount);
-        if (shards >= 0) lore.add("Or Energy Shards: " + ShopVisit.value(shards));
-        lore.add("Your balance: " + ShopVisit.value(ShopVisit.coins(visit.balance)));
+        if (shards >= 0) lore.add("Or Energy Shards: " + Menu.value(shards));
+        lore.add("Your balance: " + Menu.value(CoinUtil.priceText(visit.balance)));
         if (total > visit.balance) lore.add("<#ff8a76>More coins than you have");
         return lore.toArray(String[]::new);
     }

@@ -44,10 +44,10 @@ public class InformantSearchGUI {
     }
 
     public void open(Player player) {
-        Inventory from = MarketMenus.here(player);
+        Inventory from = Menu.here(player);
         services.db().submitThenMain(ListingDao::coiIndex,
                 index -> {
-                    if (!MarketMenus.left(player, from)) render(player, index);
+                    if (!Menu.left(player, from)) render(player, index);
                 },
                 error -> player.sendMessage(MM.deserialize(services.config().message("market-error",
                         "<red>The market ledgers are in disarray. Try again later."))));

@@ -87,7 +87,7 @@ public class MarketBrowseGUI {
     }
 
     public void open(Player player, Filter filter, ListingDao.Sort sort, int page) {
-        Inventory from = MarketMenus.here(player);
+        Inventory from = Menu.here(player);
         int skipped = page * PAGE_SIZE;
         int until = skipped + PAGE_SIZE + 1;
         services.db().submitThenMain(conn -> {
@@ -102,9 +102,9 @@ public class MarketBrowseGUI {
             }
             return ListingDao.browse(conn, filter.category(), null, filter.plotId(), sort, PAGE_SIZE + 1, skipped);
         }, listings -> {
-            if (!MarketMenus.left(player, from)) render(player, filter, sort, page, listings);
+            if (!Menu.left(player, from)) render(player, filter, sort, page, listings);
         }, error -> {
-            if (!MarketMenus.left(player, from)) MarketMenus.disarray(services, player);
+            if (!Menu.left(player, from)) MarketMenus.disarray(services, player);
         });
     }
 
@@ -143,18 +143,13 @@ public class MarketBrowseGUI {
                 cheapest ? "Click for the newest first" : "Click for the cheapest first"),
                 () -> open(player, filter, cheapest ? ListingDao.Sort.NEWEST : ListingDao.Sort.CHEAPEST, 0));
         if (art.shows("previous")) {
-            turn(menu, art, "previous", "Previous page", page, page > 0, "This is the first page.",
+            String here = "You are on page " + (page + 1);
+            menu.turn(art.slots("previous"), "Previous page", here, page > 0 ? null : "This is the first page.",
                     () -> open(player, filter, sort, page - 1));
-            turn(menu, art, "next", "Next page", page, hasNext, "This is the last page.",
+            menu.turn(art.slots("next"), "Next page", here, hasNext ? null : "This is the last page.",
                     () -> open(player, filter, sort, page + 1));
         }
         menu.open();
-    }
-
-    private static void turn(Menu menu, Art art, String key, String name, int page, boolean there, String end, Runnable click) {
-        ItemStack tip = Menu.tip(there ? Material.ARROW : Material.GRAY_DYE, name, "You are on page " + (page + 1));
-        if (there) menu.button(art.slots(key), tip, click);
-        else menu.locked(art.slots(key), tip, end);
     }
 
     /** The tab whose goods {@code filter} shows, or null for a search, a pathway or a stall. */
@@ -210,7 +205,7 @@ public class MarketBrowseGUI {
                 .setResultAlwaysValid(true)
                 .addRenameHandler(text -> latest[0] = text)
                 .addCloseHandler(_ -> {
-                    if (!navigated[0]) MarketMenus.comeBack(player, () -> open(player, filter, sort, 0));
+                    if (!navigated[0]) Menu.comeBack(player, () -> open(player, filter, sort, 0));
                 })
                 .build()
                 .open();

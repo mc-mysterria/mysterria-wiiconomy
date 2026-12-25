@@ -41,9 +41,9 @@ public class ListingDetailGUI {
 
     public void open(Player player, UUID listingId) {
         MarketMenus.withBalance(services, player, balance -> {
-            Inventory from = MarketMenus.here(player);
+            Inventory from = Menu.here(player);
             services.db().submitThenMain(conn -> ListingDao.findById(conn, listingId), listing -> {
-                if (MarketMenus.left(player, from)) return;
+                if (Menu.left(player, from)) return;
                 if (listing == null || listing.state() != ListingState.ACTIVE) {
                     Menu.refuse(player, services.config().message("listing-gone",
                             "<red>That offer is no longer on the table."));
@@ -52,7 +52,7 @@ public class ListingDetailGUI {
                 }
                 render(player, listing, balance);
             }, error -> {
-                if (!MarketMenus.left(player, from)) MarketMenus.disarray(services, player);
+                if (!Menu.left(player, from)) MarketMenus.disarray(services, player);
             });
         });
     }
@@ -61,29 +61,26 @@ public class ListingDetailGUI {
         boolean own = listing.sellerUuid().equals(player.getUniqueId());
         boolean couriered = services.courier() != null && services.courier().hasContract(player.getUniqueId());
         String expires = MarketBrowseGUI.formatRemaining(listing.expiresAt() - System.currentTimeMillis());
-        String price = MarketMenus.price(listing.price());
+        String price = CoinUtil.priceText(listing.price());
 
         Art art = MarketQuestions.offer(listing.price(), listing.amount(), expires, own, couriered, balance);
         Menu menu = new Menu(player, art, "Inspect Offer");
-        menu.onClose(() -> MarketMenus.comeBack(player, onBack));
+        menu.onClose(() -> Menu.comeBack(player, onBack));
 
         ItemStack goods = buildPreview(listing, player);
         menu.reading(art.slots("goods"), MarketMenus.tooltip(goods));
         menu.item(Dialog.GOODS, goods, () -> {});
-        menu.reading(art.slots("terms"), Menu.tip(Material.GOLD_NUGGET, "The price", "<#fff9e6>" + price,
+        menu.reading(art.slots("terms"), Menu.tip(Material.GOLD_NUGGET, "The price", Menu.value(price),
                 MarketBrowseGUI.sellerLabel(services.config(), listing, player), "The offer ends in " + expires));
-        menu.reading(art.slots("purse"), MarketMenus.purse(balance, couriered ? "Your courier brings what you buy"
-                : "What you buy waits in your stash at the Ledger Keeper"));
+        menu.reading(art.slots("purse"), Menu.tip(Material.BUNDLE, "Your purse", Menu.value(CoinUtil.priceText(balance)),
+                couriered ? "Your courier brings what you buy" : "What you buy waits in your stash at the Ledger Keeper"));
 
-        long armAt = System.currentTimeMillis() + services.config().confirmArmMs();
         String no = own ? "This is your own offer" : balance < listing.price() ? "Your purse is too light" : null;
-        menu.button(art.slots("buy"), MarketMenus.yes("Buy", "For " + price, no), () -> {
-            if (System.currentTimeMillis() < armAt) return;
-            menu.finish();
-            Inventory from = MarketMenus.here(player);
+        menu.decide(art.slots("buy"), MarketMenus.yes("Buy", "For " + price, no), services.config().confirmArmMs(), () -> {
+            Inventory from = Menu.here(player);
             services.purchases().purchase(player, listing.id(), listing.price(), outcome -> {
                 handleOutcome(player, outcome);
-                if (!MarketMenus.left(player, from)) onBack.run();
+                if (!Menu.left(player, from)) onBack.run();
             });
         });
         menu.button(art.slots("cancel"), MarketMenus.cancel("Back to the shelves"), () -> {
