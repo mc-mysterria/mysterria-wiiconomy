@@ -561,7 +561,7 @@ public class PlotShopService {
         if (!(location.getBlock().getState(false) instanceof Sign sign)) return;
 
         List<String> templates = config.shopSignLines();
-        String item = shop.displayName() != null ? shop.displayName()
+        String item = shop.displayName() != null ? MM.escapeTags(shop.displayName())
                 : config.message("stall-empty-line", "—");
         for (Side side : Side.values()) {
             var face = sign.getSide(side);

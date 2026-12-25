@@ -7,6 +7,7 @@ import dev.ua.ikeepcalm.wiic.domain.agora.plots.service.PlotShopService;
 import dev.ua.ikeepcalm.wiic.utils.ChatUtil;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
@@ -181,7 +182,7 @@ public class PlotShopListener implements Listener {
     private void report(Player owner, PlotShop shop) {
         int stock = shops.stockOf(shop);
         ChatUtil.send(owner, ChatUtil.MARKET, config.message("stall-report-goods", "Your counter sells <#7EC8E3>%item%")
-                .replace("%item%", shop.displayName() == null ? "nothing yet" : shop.displayName())
+                .replace("%item%", shop.displayName() == null ? "nothing yet" : escaped(shop.displayName()))
                 .replace("%amount%", String.valueOf(shop.bundle())));
         ChatUtil.send(owner, ChatUtil.MARKET, config.message("stall-report-stock",
                         "<gray>In the chest: <white>%stock%</white>  ·  sold so far: <white>%sold%")
@@ -202,7 +203,7 @@ public class PlotShopListener implements Listener {
         if (shops.arm(buyer, shop)) {
             buyer.sendMessage(ChatUtil.line(ChatUtil.MARKET, config.message("stall-quote",
                                     "<gray>%item% <dark_gray>x%amount%<gray> — click again to pay ")
-                            .replace("%item%", shop.displayName() == null ? "goods" : shop.displayName())
+                            .replace("%item%", shop.displayName() == null ? "goods" : escaped(shop.displayName()))
                             .replace("%amount%", String.valueOf(shop.bundle())))
                     .append(CoinUtil.getFormattedPrice((int) Math.min(Integer.MAX_VALUE, shop.price()))));
             feedback.hornChanged(buyer);
@@ -212,7 +213,7 @@ public class PlotShopListener implements Listener {
             switch (outcome.result()) {
                 case SUCCESS -> buyer.sendMessage(ChatUtil.line(ChatUtil.MARKET, config.message("stall-bought",
                                         "<green>Taken. <white>%item%</white> x%amount% for ")
-                                .replace("%item%", outcome.itemName())
+                                .replace("%item%", escaped(outcome.itemName()))
                                 .replace("%amount%", String.valueOf(outcome.amount())))
                         .append(CoinUtil.getFormattedPrice((int) Math.min(Integer.MAX_VALUE, outcome.price()))));
                 case OUT_OF_STOCK -> send(buyer, "stall-out-of-stock",
@@ -297,6 +298,11 @@ public class PlotShopListener implements Listener {
         } catch (NumberFormatException e) {
             return 1;
         }
+    }
+
+    /** An item renamed on an anvil must not bring tags of its own, such as a click, into the line. */
+    private static String escaped(String name) {
+        return MiniMessage.miniMessage().escapeTags(name);
     }
 
     private static Component itemName(PlotShop shop, ItemStack held) {
