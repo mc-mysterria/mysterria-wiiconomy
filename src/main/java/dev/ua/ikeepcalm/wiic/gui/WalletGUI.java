@@ -6,8 +6,8 @@ import dev.ua.ikeepcalm.wiic.domain.wallet.services.PriceAppraiser;
 import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
 import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
+import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -15,6 +15,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.Nullable;
 import xyz.xenondevs.invui.gui.Gui;
 import xyz.xenondevs.invui.item.Item;
 import xyz.xenondevs.invui.window.Window;
@@ -56,11 +57,14 @@ public class WalletGUI {
         this.soldItemsManager = soldItemsManager;
     }
 
-    public void open(Player player, BigDecimal balance, Runnable onClose) {
+    /** {@code balance} is null when it could not be read. {@code onClose} always runs once the player is done here. */
+    public void open(Player player, @Nullable BigDecimal balance, Runnable onClose) {
         ConfigurationSection config = WIIC.INSTANCE.getConfig().getConfigurationSection("wallet-gui");
-        if (config == null) {
-            player.sendMessage(Component.text("wallet-gui section missing in config.yml")
-                    .color(NamedTextColor.RED));
+        if (config == null || balance == null) {
+            Menu.refuse(player, config == null ? "wallet-gui section missing in config.yml"
+                    : "Your wallet cannot be read right now. Try again later.");
+            player.closeInventory();
+            onClose.run();
             return;
         }
 
@@ -137,8 +141,7 @@ public class WalletGUI {
     public void reopen(Player player, Runnable onClose) {
         Inventory from = Menu.here(player);
         Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
-            if (WIIC.getEcon() == null) return;
-            BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId());
+            BigDecimal balance = VaultUtil.balance(player.getUniqueId());
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> {
                 if (!Menu.left(player, from)) open(player, balance, onClose);
                 else onClose.run();

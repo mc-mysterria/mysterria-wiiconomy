@@ -7,6 +7,7 @@ import dev.ua.ikeepcalm.wiic.domain.wallet.services.SoldItemsManager;
 import dev.ua.ikeepcalm.wiic.gui.WalletGUI;
 import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
 import dev.ua.ikeepcalm.wiic.utils.ItemUtil;
+import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
 import dev.ua.ikeepcalm.wiic.utils.WalletUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
@@ -236,7 +237,7 @@ public class WalletListener implements Listener {
     // Function to open the vault inventory
     private void openVaultInventory(Player player) {
         if (WIIC.getEcon() != null) {
-            BigDecimal balance = WIIC.getEcon().balance("iConomyUnlocked", player.getUniqueId());
+            BigDecimal balance = VaultUtil.balance(player.getUniqueId());
             player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1, 1);
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> new WalletGUI(
                     priceAppraiser,
