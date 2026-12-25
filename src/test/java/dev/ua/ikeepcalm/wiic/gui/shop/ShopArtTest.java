@@ -2,6 +2,9 @@ package dev.ua.ikeepcalm.wiic.gui.shop;
 
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
 import dev.ua.ikeepcalm.wiic.gui.window.ArtTest;
+import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
+import dev.ua.ikeepcalm.wiic.gui.window.Dialog.Term;
+import net.kyori.adventure.text.format.TextColor;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -10,6 +13,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static dev.ua.ikeepcalm.wiic.gui.window.Art.BAD;
+import static dev.ua.ikeepcalm.wiic.gui.window.Art.CREAM;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -77,6 +82,24 @@ class ShopArtTest extends ArtTest {
             }
         }
         check("quantity", pictured, more);
+    }
+
+    /** {@code DialogTest} holds the same five titles against the approved pictures. */
+    @Test
+    void confirm() {
+        assertEquals(new Dialog("x 64", true).terms(Term.price(768, CREAM)).purse(PURSE, null, null)
+                .buttons("pay", "cancel").title("Confirm Purchase").component(), ShopArt.confirm(64, 768, PURSE, -1, 0).component());
+        assertConfirm(320, 640, CREAM, "128", CREAM, PURSE, "204", "coins", "shards");
+        assertConfirm(640, 5120, BAD, "1024", CREAM, 1290, "2048", "coins_off", "shards");
+        assertConfirm(640, 5120, CREAM, "1024", BAD, PURSE, "12", "coins", "shards_off");
+        assertConfirm(640, 5120, BAD, "1024", BAD, 1290, "12", "coins_off", "shards_off");
+    }
+
+    private static void assertConfirm(int amount, long total, TextColor price, String shards, TextColor shardPrice,
+                                      long balance, String carried, String coins, String pay) {
+        assertEquals(new Dialog("x " + amount, true).terms(Term.price(total, price), Term.words("shard", shards, shardPrice))
+                        .purse(balance, "shard", carried).buttons(coins, pay, "cancel").title("Confirm Purchase").component(),
+                ShopArt.confirm(amount, total, balance, Long.parseLong(shards), Integer.parseInt(carried)).component());
     }
 
     @Test

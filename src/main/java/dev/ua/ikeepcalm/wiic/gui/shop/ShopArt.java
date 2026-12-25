@@ -1,11 +1,14 @@
 package dev.ua.ikeepcalm.wiic.gui.shop;
 
 import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Dialog;
+import dev.ua.ikeepcalm.wiic.gui.window.Dialog.Term;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** The pictures of the Builders' Market: its categories, the families of one, the blocks of a family, the quantity. */
+/** The pictures of the Builders' Market: its categories, the families of one, the blocks of a family, the quantity,
+ * the question to pay. */
 class ShopArt {
 
     static final String TITLE = "Builders' Market";
@@ -108,6 +111,21 @@ class ShopArt {
         int x = 25 + (90 - tag - price) / 2;
         if (tag > 0) art.put("tag", x, 111);
         art.price(total, x + tag, 113, poor ? Art.BAD : Art.CREAM, gap);
+    }
+
+    /** @param shards the price in Energy Shards, below 0 for a block they cannot buy */
+    static Art confirm(int amount, long total, long balance, long shards, int carried) {
+        boolean poor = total > balance;
+        Term coins = Term.price(total, poor ? Art.BAD : Art.CREAM);
+        Dialog dialog = new Dialog("x " + amount, true);
+        if (shards < 0) {
+            return dialog.terms(coins).purse(fit(balance, 131), null, null).buttons(poor ? "pay_off" : "pay", "cancel").title("Confirm Purchase");
+        }
+        String note = String.valueOf(carried);
+        boolean shardless = shards > carried;
+        return dialog.terms(coins, Term.words("shard", String.valueOf(shards), shardless ? Art.BAD : Art.CREAM))
+                .purse(fit(balance, 110 - Art.visible(note)), "shard", note)
+                .buttons(poor ? "coins_off" : "coins", shardless ? "shards_off" : "shards", "cancel").title("Confirm Purchase");
     }
 
     private static void purse(Art art, long balance, int x, int width, int walletY, int y) {

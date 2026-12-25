@@ -1,37 +1,17 @@
 package dev.ua.ikeepcalm.wiic.gui.shop;
 
-import dev.ua.ikeepcalm.wiic.WIIC;
-import dev.ua.ikeepcalm.wiic.config.WalletConfig;
-import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.source.ShopCategory;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
-import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import org.bukkit.Bukkit;
+import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import xyz.xenondevs.invui.gui.Gui;
-import xyz.xenondevs.invui.item.Item;
-import xyz.xenondevs.invui.window.Window;
 
 import java.util.Locale;
-import java.util.Map;
 
-/**
- * Root {@code /shop} screen — category icons plus balance/market-index/search shortcuts.
- *
- * <p>Configured via {@code shop-gui} in {@code shop.yml}: {@code title}, {@code background},
- * {@code items.*} (standard item keys; {@code balance} supports {@code %balance%},
- * {@code market-index} supports {@code %market-index%}, {@code search} opens
- * {@link ShopSearchGUI}), and {@code categories.<key>} (one per {@link ShopCategory},
- * opens {@link FamilyGUI} for that category).
- */
+/** The first {@code /shop} window: a card per {@link ShopCategory}, the search, the purse and the price index. */
 public class ShopGUI {
-
-    private static final MiniMessage MM = MiniMessage.miniMessage();
 
     private final ShopServices services;
 
@@ -40,76 +20,50 @@ public class ShopGUI {
     }
 
     public void open(Player player) {
-        Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> {
-            double balance = VaultUtil.getBalance(player.getUniqueId()).join();
-            Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> openSync(player, balance));
-        });
+        ShopVisit visit = new ShopVisit(services, player);
+        visit.refresh(Menu.current(player), () -> show(visit));
     }
 
-    private void openSync(Player player, double balance) {
-        ConfigurationSection config = services.config().raw().getConfigurationSection("shop-gui");
-        if (config == null) {
-            player.sendMessage(MM.deserialize("<red>shop-gui section missing in shop.yml!"));
-            return;
-        }
+    private void show(ShopVisit visit) {
+        Player player = visit.player;
+        String index = String.format(Locale.ROOT, "%.2fx", services.marketIndex().currentIndex());
+        Art art = ShopArt.categories(visit.balance, index);
+        Menu menu = new Menu(player, art, ShopArt.TITLE);
 
-        Material bg = WalletConfig.getThemeBackground(player.getUniqueId(), GuiUtil.backgroundMaterial(config));
-        Gui gui = Gui.builder()
-                .setStructure(
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #")
-                .addIngredient('#', GuiUtil.emptyPane(bg))
-                .build();
-
-        Map<String, String> extras = Map.of(
-                "%balance%", GuiUtil.formatBalance(balance),
-                "%market-index%", String.format(Locale.ROOT, "%.2fx", services.marketIndex().currentIndex())
-        );
-
-        ConfigurationSection items = config.getConfigurationSection("items");
-        if (items != null) {
-            for (String key : items.getKeys(false)) {
-                ConfigurationSection section = items.getConfigurationSection(key);
-                if (section == null) continue;
-                int slot = GuiUtil.itemSlot(section);
-                if (slot < 0 || slot >= 54) continue;
-                ItemStack item = GuiUtil.createConfigItem(section, player, extras);
-
-                if ("search".equals(key)) {
-                    gui.setItem(slot, Item.builder().setItemProvider(item)
-                            .addClickHandler(_ -> new ShopSearchGUI(services, () -> open(player)).open(player))
-                            .build());
-                } else {
-                    gui.setItem(slot, Item.builder().setItemProvider(item).build());
-                }
+        for (ShopCategory category : ShopCategory.values()) {
+            int[] slots = art.slots(category.configKey());
+            if (services.catalog().families(category).isEmpty()) {
+                menu.locked(slots, tip(category), "Nothing of this kind is for sale.");
+                continue;
             }
+            menu.button(slots, tip(category), () -> {
+                menu.finish();
+                new FamilyGUI(visit, category, () -> show(visit)).show();
+            });
         }
+        menu.button(art.slots("search"), Menu.tip(Material.COMPASS, "Search", "Click to find a block by its name"), () -> {
+            menu.finish();
+            new ShopSearchGUI(visit, () -> show(visit)).open();
+        });
+        menu.reading(art.slots("purse"), visit.purse());
+        menu.reading(art.slots("index"), Menu.tip(Material.PAPER, "Prices " + index,
+                "They rise and fall with", "the wealth of the realm"));
+        menu.button(art.slots("close"), Menu.tip(Material.BARRIER, "Close"), () -> {
+            menu.finish();
+            player.closeInventory();
+        });
+        menu.open();
+    }
 
-        ConfigurationSection categories = config.getConfigurationSection("categories");
-        if (categories != null) {
-            for (ShopCategory category : services.catalog().categories()) {
-                ConfigurationSection section = categories.getConfigurationSection(category.configKey());
-                if (section == null) continue;
-                int slot = GuiUtil.itemSlot(section);
-                if (slot < 0 || slot >= 54) continue;
-                ItemStack item = GuiUtil.createConfigItem(section, player);
-                gui.setItem(slot, Item.builder().setItemProvider(item)
-                        .addClickHandler(_ -> new FamilyGUI(services, () -> open(player)).open(player, category))
-                        .build());
-            }
-        }
-
-        Component title = GuiUtil.title(player, config.getString("title", "Shop"), Map.of(), gui.getHeight());
-
-        Window.builder()
-                .setViewer(player)
-                .setUpperGui(gui)
-                .setTitle(title)
-                .build()
-                .open();
+    private static ItemStack tip(ShopCategory category) {
+        return switch (category) {
+            case WOOD -> Menu.tip(Material.OAK_LOG, "Wood", "Planks, logs,", "doors and more");
+            case STONE -> Menu.tip(Material.STONE, "Stone", "Bricks, walls,", "stairs and more");
+            case COLOR -> Menu.tip(Material.WHITE_CONCRETE, "Color", "Wool, concrete,", "stained glass and more");
+            case NATURE -> Menu.tip(Material.GRASS_BLOCK, "Nature", "Dirt, sand,", "leaves and more");
+            case NETHER_END -> Menu.tip(Material.NETHERRACK, "Nether and End", "Netherrack, basalt,", "end stone and more");
+            case DECORATION -> Menu.tip(Material.LANTERN, "Decoration", "Lanterns, glass,", "chains and more");
+            case MISC -> Menu.tip(Material.BOOKSHELF, "Misc", "Everything else");
+        };
     }
 }

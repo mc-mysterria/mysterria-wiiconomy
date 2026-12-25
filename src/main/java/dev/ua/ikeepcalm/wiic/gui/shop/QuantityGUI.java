@@ -1,186 +1,116 @@
 package dev.ua.ikeepcalm.wiic.gui.shop;
 
-import dev.ua.ikeepcalm.wiic.config.WalletConfig;
-import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopEntry;
-import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
-import dev.ua.ikeepcalm.wiic.utils.CoinUtil;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextDecoration;
+import dev.ua.ikeepcalm.wiic.gui.window.Art;
+import dev.ua.ikeepcalm.wiic.gui.window.Menu;
+import dev.ua.ikeepcalm.wiic.utils.GuiUtil;
+import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import xyz.xenondevs.invui.gui.Gui;
 import xyz.xenondevs.invui.item.Item;
 import xyz.xenondevs.invui.window.AnvilWindow;
-import xyz.xenondevs.invui.window.Window;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 
 /**
- * Fourth-level {@code /shop} screen — choose how many of {@link ShopEntry} to buy.
- * Preset step buttons (±1/±8/±64, quick presets 1/16/64/320/640) plus a "type
- * amount" button that opens a vanilla anvil text field for an exact number.
- * "Continue" hands off to {@link PurchaseConfirmGUI} — the first of the two
- * required confirmations before any money moves.
- *
- * <p>Configured via {@code quantity-gui} in {@code shop.yml}: {@code title}
- * (supports {@code %item%}), {@code background}, {@code items.preview} (slot
- * only — always shows the real item stack), the {@code decrease-*}/{@code
- * increase-*}/{@code preset-*}/{@code type-amount} buttons, and {@code
- * items.confirm} (supports {@code %amount%}/{@code %total%}; {@code shard-lore} is added
- * for blocks that Energy Shards can buy, supports {@code %shards%}) / {@code items.cancel}.
+ * Fourth-level {@code /shop} window: how many of a {@link ShopEntry} to buy, by steps, by a ready amount or typed into an
+ * anvil. "Continue" hands off to {@link PurchaseConfirmGUI}, the second of the two confirmations before money moves.
  */
-public class QuantityGUI {
+@RequiredArgsConstructor
+class QuantityGUI {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
-    private static final int DEFAULT_PREVIEW_SLOT = 13;
 
-    private final ShopServices services;
+    private final ShopVisit visit;
+    private final ShopEntry entry;
     private final Runnable onBack;
+    private Menu menu;
+    private int amount = 1;
 
-    public QuantityGUI(ShopServices services, Runnable onBack) {
-        this.services = services;
-        this.onBack = onBack;
+    void show() {
+        Art art = art();
+        menu = new Menu(visit.player, art, "Quantity");
+        fill(art);
+        menu.open();
     }
 
-    public void open(Player player, ShopEntry entry) {
-        open(player, entry, 1);
+    private void change(int to) {
+        amount = Math.clamp(to, 1, max());
+        Art art = art();
+        menu.redraw(art);
+        fill(art);
     }
 
-    private void open(Player player, ShopEntry entry, int amount) {
-        int max = services.config().maxPerPurchase();
-        int clamped = Math.max(1, Math.min(amount, max));
+    private int max() {
+        return visit.services.config().maxPerPurchase();
+    }
 
-        ConfigurationSection config = services.config().raw().getConfigurationSection("quantity-gui");
+    private long each() {
+        return visit.services.pricing().unitPrice(entry.material());
+    }
 
-        Material bg = WalletConfig.getThemeBackground(player.getUniqueId(), GuiUtil.backgroundMaterial(config));
-        Gui gui = Gui.builder()
-                .setStructure(
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #",
-                        "# # # # # # # # #")
-                .addIngredient('#', GuiUtil.emptyPane(bg))
-                .build();
+    private Art art() {
+        return ShopArt.quantity(amount, max(), each(), visit.balance);
+    }
 
-        int previewSlot = config != null ? GuiUtil.itemSlot(config.getConfigurationSection("items.preview")) : DEFAULT_PREVIEW_SLOT;
-        if (previewSlot < 0) previewSlot = DEFAULT_PREVIEW_SLOT;
-        gui.setItem(previewSlot, Item.builder().setItemProvider(new ItemStack(entry.material(), clamped)).build());
-
-        if (config != null) {
-            step(gui, player, config, "decrease-1", entry, clamped, -1);
-            step(gui, player, config, "decrease-8", entry, clamped, -8);
-            step(gui, player, config, "decrease-64", entry, clamped, -64);
-            step(gui, player, config, "increase-1", entry, clamped, 1);
-            step(gui, player, config, "increase-8", entry, clamped, 8);
-            step(gui, player, config, "increase-64", entry, clamped, 64);
-
-            preset(gui, player, config, "preset-1", entry, 1);
-            preset(gui, player, config, "preset-16", entry, 16);
-            preset(gui, player, config, "preset-64", entry, 64);
-            preset(gui, player, config, "preset-320", entry, 320);
-            preset(gui, player, config, "preset-640", entry, 640);
-
-            ConfigurationSection typeSection = config.getConfigurationSection("items.type-amount");
-            if (typeSection != null) {
-                int slot = GuiUtil.itemSlot(typeSection);
-                if (slot >= 0 && slot < 54) {
-                    ItemStack btn = GuiUtil.createConfigItem(typeSection, player);
-                    gui.setItem(slot, Item.builder().setItemProvider(btn)
-                            .addClickHandler(_ -> openTypeAmount(player, entry, clamped))
-                            .build());
-                }
-            }
-
-            long unitPrice = services.pricing().unitPrice(entry.material());
-            long total = unitPrice * clamped;
-            Map<String, String> extras = Map.of(
-                    "%amount%", String.valueOf(clamped),
-                    "%total%", plain(CoinUtil.getFormattedPrice(clampToInt(total)))
-            );
-
-            ConfigurationSection confirmSection = config.getConfigurationSection("items.confirm");
-            if (confirmSection != null) {
-                int slot = GuiUtil.itemSlot(confirmSection);
-                if (slot >= 0 && slot < 54) {
-                    ItemStack btn = GuiUtil.createConfigItem(confirmSection, player, extras);
-                    long shards = services.pricing().shardPrice(entry.material(), clamped);
-                    if (shards >= 0) {
-                        List<Component> lore = new ArrayList<>(Objects.requireNonNullElse(btn.lore(), List.of()));
-                        for (String line : confirmSection.getStringList("shard-lore")) {
-                            lore.add(MM.deserialize(line.replace("%shards%", String.valueOf(shards)))
-                                    .decoration(TextDecoration.ITALIC, false));
-                        }
-                        btn.lore(lore);
-                    }
-                    final int confirmedAmount = clamped;
-                    gui.setItem(slot, Item.builder().setItemProvider(btn)
-                            .addClickHandler(_ -> new PurchaseConfirmGUI(services, () -> open(player, entry, confirmedAmount))
-                                    .open(player, entry, confirmedAmount))
-                            .build());
-                }
-            }
-
-            ConfigurationSection cancelSection = config.getConfigurationSection("items.cancel");
-            if (cancelSection != null) {
-                int slot = GuiUtil.itemSlot(cancelSection);
-                if (slot >= 0 && slot < 54) {
-                    ItemStack btn = GuiUtil.createConfigItem(cancelSection, player);
-                    gui.setItem(slot, Item.builder().setItemProvider(btn)
-                            .addClickHandler(_ -> onBack.run())
-                            .build());
-                }
-            }
+    private void fill(Art art) {
+        int max = max();
+        for (int step : ShopArt.STEPS) {
+            step(art.slots("minus_" + step), Material.RED_STAINED_GLASS_PANE, "- " + step, -step,
+                    amount > 1, "You cannot buy less than 1.");
+            step(art.slots("plus_" + step), Material.LIME_STAINED_GLASS_PANE, "+ " + step, step,
+                    amount < max, "You cannot buy more than " + max + " at once.");
         }
+        for (int preset : ShopArt.PRESETS) {
+            int stacks = preset / entry.material().getMaxStackSize();
+            menu.button(art.slots("preset_" + preset), Menu.tip(Material.PAPER, "Exactly " + preset,
+                    stacks == 0 ? "Less than a stack" : stacks == 1 ? "1 stack" : stacks + " stacks"), () -> change(preset));
+        }
+        menu.button(art.slots("type"), Menu.tip(Material.WRITABLE_BOOK, "Type an amount", "Any number from 1 to " + max), () -> {
+            menu.finish();
+            openTypeAmount();
+        });
 
-        String titleStr = config != null ? config.getString("title", "Quantity") : "Quantity";
-        Map<String, String> titleExtras = Map.of("%item%", entry.displayName());
-        Component title = GuiUtil.title(player, titleStr, titleExtras, gui.getHeight());
+        String price = "Price each: " + ShopVisit.value(ShopVisit.coins(each()));
+        menu.reading(art.slots("pick"), Menu.tip(Material.PAPER, amount + " x " + entry.displayName(), price));
+        menu.item(4, new ItemStack(entry.material()), () -> {});
+        menu.reading(art.slots("total"), Menu.tip(Material.GOLD_NUGGET, "Total", total()));
 
-        Window.builder()
-                .setViewer(player)
-                .setUpperGui(gui)
-                .setTitle(title)
-                .build()
-                .open();
+        menu.button(art.slots("back"), Menu.tip(Material.ARROW, "Back", "To the blocks"), () -> {
+            menu.finish();
+            onBack.run();
+        });
+        menu.button(art.slots("continue"), Menu.tip(Material.LIME_WOOL, "Continue", "You are asked once more before you pay"),
+                () -> visit.refresh(Menu.current(visit.player), () -> {
+                    menu.finish();
+                    new PurchaseConfirmGUI(visit, entry, amount, this::show).open();
+                }));
     }
 
-    private void step(Gui gui, Player player, ConfigurationSection config, String key, ShopEntry entry, int currentAmount, int delta) {
-        ConfigurationSection section = config.getConfigurationSection("items." + key);
-        if (section == null) return;
-        int slot = GuiUtil.itemSlot(section);
-        if (slot < 0 || slot >= 54) return;
-        ItemStack btn = GuiUtil.createConfigItem(section, player);
-        if (Math.abs(delta) <= btn.getMaxStackSize()) btn.setAmount(Math.abs(delta));
-        gui.setItem(slot, Item.builder().setItemProvider(btn)
-                .addClickHandler(_ -> open(player, entry, currentAmount + delta))
-                .build());
+    private void step(int[] slots, Material material, String name, int by, boolean possible, String reason) {
+        if (possible) menu.button(slots, Menu.tip(material, name), () -> change(amount + by));
+        else menu.locked(slots, Menu.tip(Material.GRAY_STAINED_GLASS_PANE, name, reason), reason);
     }
 
-    private void preset(Gui gui, Player player, ConfigurationSection config, String key, ShopEntry entry, int amount) {
-        ConfigurationSection section = config.getConfigurationSection("items." + key);
-        if (section == null) return;
-        int slot = GuiUtil.itemSlot(section);
-        if (slot < 0 || slot >= 54) return;
-        ItemStack btn = GuiUtil.createConfigItem(section, player);
-        if (amount <= btn.getMaxStackSize()) btn.setAmount(amount);
-        gui.setItem(slot, Item.builder().setItemProvider(btn)
-                .addClickHandler(_ -> open(player, entry, amount))
-                .build());
+    private String[] total() {
+        long total = each() * amount;
+        List<String> lore = new ArrayList<>(List.of(ShopVisit.value(ShopVisit.coins(total))));
+        long shards = visit.services.pricing().shardPrice(entry.material(), amount);
+        if (shards >= 0) lore.add("Or Energy Shards: " + ShopVisit.value(shards));
+        lore.add("Your balance: " + ShopVisit.value(ShopVisit.coins(visit.balance)));
+        if (total > visit.balance) lore.add("<#ff8a76>More coins than you have");
+        return lore.toArray(String[]::new);
     }
 
     /** Opens a vanilla anvil text field for typing an exact amount. */
-    private void openTypeAmount(Player player, ShopEntry entry, int currentAmount) {
-        String[] latest = {String.valueOf(currentAmount)};
+    private void openTypeAmount() {
+        Player player = visit.player;
+        String[] latest = {String.valueOf(amount)};
+        long opened = System.nanoTime();
 
         Gui upperGui = Gui.builder()
                 .setStructure("i # r")
@@ -188,15 +118,17 @@ public class QuantityGUI {
                 .addIngredient('#', GuiUtil.emptyPane(Material.GRAY_STAINED_GLASS_PANE))
                 .addIngredient('r', Item.builder().setItemProvider(new ItemStack(Material.LIME_STAINED_GLASS_PANE))
                         .addClickHandler(_ -> {
+                            if (!Menu.settled(opened)) return;
                             int parsed = parseAmount(latest[0]);
                             if (parsed < 1) {
-                                int max = services.config().maxPerPurchase();
-                                String msg = services.config().message("invalid-amount", "<red>Enter a whole number between 1 and %max%.")
-                                        .replace("%max%", String.valueOf(max));
+                                String msg = visit.services.config().message("invalid-amount", "<red>Enter a whole number between 1 and %max%.")
+                                        .replace("%max%", String.valueOf(max()));
                                 player.sendMessage(MM.deserialize(msg));
                                 return;
                             }
-                            open(player, entry, parsed);
+                            Menu.click(player);
+                            amount = Math.min(parsed, max());
+                            show();
                         })
                         .build())
                 .build();
@@ -218,13 +150,5 @@ public class QuantityGUI {
         } catch (NumberFormatException e) {
             return -1;
         }
-    }
-
-    private static int clampToInt(long value) {
-        return Math.clamp(value, 0, Integer.MAX_VALUE);
-    }
-
-    private static String plain(Component component) {
-        return PlainTextComponentSerializer.plainText().serialize(component);
     }
 }
