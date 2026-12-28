@@ -22,7 +22,7 @@ import java.util.Arrays;
 
 /**
  * A window drawn by an {@link Art} over the player's own bag (docs/windows.md). Painted buttons are invisible items on
- * every slot of their block; a Bedrock player and a server without Nexo get the items themselves on a plain chest.
+ * every slot of their block; a server without Nexo gets the items themselves on a plain chest.
  * A click runs on the next tick, never in the window's first moments and never after {@link #finish}.
  */
 public class Menu {
@@ -43,7 +43,7 @@ public class Menu {
 
     public Menu(Player player, Art art, String plainTitle) {
         this.player = player;
-        this.textured = GuiUtil.textured(player);
+        this.textured = GuiUtil.textured();
         this.gui = Gui.empty(9, art.rows());
         this.shown = textured ? art.component() : Component.text(plainTitle);
         this.window = Window.builder().setViewer(player).setUpperGui(gui).setTitle(shown)

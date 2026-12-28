@@ -61,7 +61,7 @@ every pixel. A difference is written to `build/gui-check/<state>.png` as approve
    pictures, and further states until every glyph is used and the longest numbers are in.
 5. **The window**: `Menu menu = new Menu(player, art, plainTitle)`, then `button`, `locked`, `reading` with
    `art.slots(key)` and `Menu.tip(material, name, lore...)`, `item(slot, stack, action)`, `menu.open()`. `material` is what
-   a Bedrock player (told by the id or, with a linked account, by the brand `Geyser`) or a server without Nexo sees.
+   a server without Nexo shows. Bedrock players get the painted window too: MysterriaTransitions writes the title again for them (64 pieces at most).
    Tips are MiniMessage: escape what players typed. In a `Dialog` set the reading `goods` first, then the item on
    `Dialog.GOODS`.
 

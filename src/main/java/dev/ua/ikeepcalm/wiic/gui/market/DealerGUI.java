@@ -80,7 +80,7 @@ public class DealerGUI {
                 stock > 0 ? OFFER_LORE : SOLD_OUT_LORE, stock);
         Runnable click = stock > 0 ? () -> confirm(player, item, page) : () -> refuse(player, DealResult.SOLD_OUT);
         // a plain chest shows the goods alone, not a second time in the middle of the row
-        if (GuiUtil.textured(player)) menu.button(art.slots(DealerArt.key(row)), MarketMenus.tooltip(icon), click);
+        if (GuiUtil.textured()) menu.button(art.slots(DealerArt.key(row)), MarketMenus.tooltip(icon), click);
         menu.item(DealerArt.goods(row), icon, click);
     }
 
