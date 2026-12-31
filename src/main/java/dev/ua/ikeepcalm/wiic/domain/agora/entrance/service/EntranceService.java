@@ -1,5 +1,7 @@
 package dev.ua.ikeepcalm.wiic.domain.agora.entrance.service;
 
+import dev.geco.gsit.api.GSitAPI;
+import dev.geco.gsit.model.StopReason;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.api.event.MarketEntryEvent;
 import dev.ua.ikeepcalm.wiic.config.MarketConfig;
@@ -328,6 +330,7 @@ public class EntranceService {
                 feedback.descentAborted(player);
                 return;
             }
+            dropRider(player, arrival);
             // The containment refuses every crossing it did not arrange — including this one,
             // unless it is told first. Sanctioned immediately before the call so nothing can
             // slip in between and spend it.
@@ -373,6 +376,7 @@ public class EntranceService {
             feedback.departing(player, ascent);
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!player.isOnline()) return;
+                dropRider(player, destination);
                 // Drop the return point only once they are actually out: a teleport that
                 // fails (chunk load refused, another plugin cancelling) must leave them a
                 // way home.
@@ -440,6 +444,14 @@ public class EntranceService {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    // Paper refuses to move a player to another world while somebody sits on them. Not player.eject(): that leaves
+    // the rider on GSit's invisible seat.
+    private static void dropRider(Player player, Location to) {
+        if (!to.getWorld().equals(player.getWorld()) && Bukkit.getPluginManager().isPluginEnabled("GSit")) {
+            GSitAPI.stopPlayerSit(player, StopReason.PLUGIN);
+        }
+    }
 
     /** Rows written before world ids were canonicalised still bucket here correctly. */
     private static String key(MarketEntrance entrance) {
