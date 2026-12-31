@@ -187,6 +187,8 @@ public class PurchaseService {
                     });
                     finish(uuid, callback, new PurchaseOutcome(Result.WITHDRAW_FAILED, chargedUnitPrice, total, 0, 0));
                 }
+                // paid already: a crash must not take the goods back out; outside the try, a failed save is no reason to refund
+                online.saveData();
             });
         });
     }

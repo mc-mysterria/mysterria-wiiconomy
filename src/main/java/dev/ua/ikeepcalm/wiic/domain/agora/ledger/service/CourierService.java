@@ -315,7 +315,10 @@ public class CourierService {
      * the horn — losing it here would lose it for good.
      */
     private void giveBack(Player player, ItemStack item) {
-        if (ItemUtil.giveOrDrop(player, item)) return;
+        if (ItemUtil.giveOrDrop(player, item)) {
+            Bukkit.getPlayer(player.getUniqueId()).saveData();
+            return;
+        }
         UUID owner = player.getUniqueId();
         db.transactionThenMain(conn -> {
             StashDao.insert(conn, new StashItem(UUID.randomUUID(), owner, item.serializeAsBytes(),

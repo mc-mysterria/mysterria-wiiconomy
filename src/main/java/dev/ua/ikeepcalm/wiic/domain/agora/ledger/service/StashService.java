@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * <p>Claim ordering is mark-then-give: rows are CAS-claimed in the DB first, then
  * the items are deserialized and added to the inventory on the main thread. The
  * house rule (see {@code PurchaseService}) is that the failure direction must
- * never be a dupe — a crash in the one-tick window between commit and hand-over
+ * never be a dupe — a crash in the short window between commit and the save after hand-over
  * loses the batch (recoverable from the audit trail by staff) rather than ever
  * doubling it. Rows that don't fit in the inventory are reverted to unclaimed.
  */
@@ -129,6 +129,8 @@ public class StashService {
                 delivered++;
                 TransactionLogger.logNote(owner, "MARKET STASH claim " + row.material().name() + " x" + row.amount());
             }
+            // the rows are claimed for good: a crash must not take the goods back out
+            if (delivered > 0 && owner.isConnected()) owner.saveData();
             if (!undeliverable.isEmpty()) {
                 // These rows are marked claimed but nothing was handed over. If the revert
                 // never lands the goods are stranded, so a failure here has to be loud and

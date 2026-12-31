@@ -231,7 +231,7 @@ public class DealerService {
         // The journal entry must be gone before the item exists in an inventory, or recovery would stash a second copy.
         // Both in one tick, because a server stop between them would lose the item.
         if (buyer.isOnline() && journal.remove(attemptId)) {
-            ItemUtil.giveOrDrop(buyer, goods);
+            if (ItemUtil.giveOrDrop(buyer, goods)) Bukkit.getPlayer(uuid).saveData();
             MarketTradeEvent.fire(uuid, null, goods.getType(), item.getItemBytes(), goods.getAmount(), item.getPrice());
             finish(uuid, callback, DealResult.DELIVERED);
             return;
