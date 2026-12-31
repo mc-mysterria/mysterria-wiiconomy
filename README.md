@@ -50,9 +50,13 @@
 
 ## 🔌 **Hooks for other plugins**
 
-`dev.ua.ikeepcalm.wiic.api.event.MarketTradeEvent` fires on the main thread after a paid market trade completes, both for player listings and the curio dealer. Getters: `getBuyerUuid()`, `getSellerUuid()` (null when WIIC was the seller), `getMaterial()`, `getItemBytes()`, `getAmount()`, `getTotalPrice()` and `getCurrency()` (always `coppets`). It is read-only and cannot be cancelled; failed, refunded or reserved purchases do not fire it. Other plugins can listen by name without a compile dependency.
+`dev.ua.ikeepcalm.wiic.api.event.MarketTradeEvent` fires on the main thread after a paid market trade completes, both for player listings and the curio dealer. Getters: `getBuyerUuid()`, `getSellerUuid()` (null when WIIC was the seller), `getMaterial()`, `getItemBytes()`, `getAmount()`, `getTotalPrice()` and `getCurrency()` (always `coppets`). It is read-only and cannot be cancelled; failed, refunded or reserved purchases do not fire it.
 
 `dev.ua.ikeepcalm.wiic.api.WalletReceipts` is a Bukkit service that pays money once per player and receipt, also after a crash. `pay(...)` waits for the disk and the economy, so call it only off the main thread; `payAsync(...)` does the same work on a WIIC thread and returns a `CompletableFuture<Boolean>`.
+
+`WiicApi` is a second service: `tagged(reason, ref, move)` names the money moved inside `move` in the ledger, and `coins(coin, amount)` creates physical coins. A plugin that holds players' money registers `OwedMoney`, so the nightly reconciliation counts it.
+
+All of these are in the module `api/`, published as `dev.ua.ikeepcalm:wiic-api` on https://nexus.mysterria.net/repository/plugin-releases/. Bump the version in `api/build.gradle` with every change to it.
 
 ### 🔧 **Installation**
 

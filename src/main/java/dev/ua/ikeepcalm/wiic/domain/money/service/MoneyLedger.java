@@ -3,26 +3,31 @@ package dev.ua.ikeepcalm.wiic.domain.money.service;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.ua.ikeepcalm.coi.api.CircleOfImaginationApi;
+import dev.ua.ikeepcalm.coi.api.model.BeyonderView;
 import dev.ua.ikeepcalm.wiic.WIIC;
 import dev.ua.ikeepcalm.wiic.domain.money.model.LedgerLine;
 import dev.ua.ikeepcalm.wiic.utils.VaultUtil;
+import io.github.townyadvanced.iconomy.events.AccountRemoveEvent;
+import io.github.townyadvanced.iconomy.events.AccountResetEvent;
+import io.github.townyadvanced.iconomy.events.AccountSetEvent;
+import io.github.townyadvanced.iconomy.events.AccountUpdateEvent;
+import io.github.townyadvanced.iconomy.iConomyUnlocked;
+import io.github.townyadvanced.iconomy.system.Account;
+import io.github.townyadvanced.iconomy.system.Accounts;
+import io.github.townyadvanced.iconomy.system.Holdings;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.server.ServerCommandEvent;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -65,12 +70,6 @@ import java.util.stream.Stream;
  */
 public class MoneyLedger implements Listener {
 
-    private static final String PKG = "io.github.townyadvanced.iconomy.events.";
-    private static final String UPDATE_EVENT = PKG + "AccountUpdateEvent";
-    private static final String SET_EVENT = PKG + "AccountSetEvent";
-    private static final String RESET_EVENT = PKG + "AccountResetEvent";
-    private static final String REMOVE_EVENT = PKG + "AccountRemoveEvent";
-    private static final String ICONOMY_CLASS = "io.github.townyadvanced.iconomy.iConomyUnlocked";
     private static final Set<String> TRANSPORT_PLUGINS = Set.of("iConomyUnlocked", "Vault", "VaultUnlocked");
     private static final String UNATTRIBUTED = "server";
     private static final String NARRATOR = "The Narrator";
@@ -107,22 +106,6 @@ public class MoneyLedger implements Listener {
     private volatile boolean running;
     private volatile boolean balancesLoaded;
     private volatile BiConsumer<String, String> alertSink;
-
-    private MethodHandle updateUuid;
-    private MethodHandle updateName;
-    private MethodHandle updatePrevious;
-    private MethodHandle updateBalance;
-    private MethodHandle setAccount;
-    private MethodHandle setBalance;
-    private MethodHandle resetAccount;
-    private MethodHandle removeName;
-    private MethodHandle accountUuid;
-    private MethodHandle accountName;
-    private MethodHandle accountBalance;
-    private MethodHandle accountsGet;
-    private MethodHandle accountsValues;
-    private MethodHandle accountsMap;
-    private MethodHandle accountHoldings;
 
     public MoneyLedger(WIIC plugin) {
         this.plugin = plugin;
@@ -177,120 +160,53 @@ public class MoneyLedger implements Listener {
 
     public boolean start() {
         if (!plugin.getConfig().getBoolean("ledger.enabled", true)) return false;
-        Plugin economy = plugin.getServer().getPluginManager().getPlugin("iConomyUnlocked");
-        if (economy == null) return false;
         try {
-            ClassLoader loader = economy.getClass().getClassLoader();
-            MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-
-            Class<? extends Event> updateClass = Class.forName(UPDATE_EVENT, true, loader).asSubclass(Event.class);
-            updateUuid = lookup.findVirtual(updateClass, "getAccountUUID", MethodType.methodType(UUID.class));
-            updateName = lookup.findVirtual(updateClass, "getAccountName", MethodType.methodType(String.class));
-            updatePrevious = lookup.findVirtual(updateClass, "getPrevious", MethodType.methodType(double.class));
-            updateBalance = lookup.findVirtual(updateClass, "getBalance", MethodType.methodType(double.class));
-
-            Class<?> holdingsClass = Class.forName("io.github.townyadvanced.iconomy.system.Holdings", true, loader);
-            Class<? extends Event> setClass = Class.forName(SET_EVENT, true, loader).asSubclass(Event.class);
-            setAccount = lookup.findVirtual(setClass, "getAccount", MethodType.methodType(holdingsClass));
-            setBalance = lookup.findVirtual(setClass, "getBalance", MethodType.methodType(double.class));
-
-            Class<? extends Event> resetClass = Class.forName(RESET_EVENT, true, loader).asSubclass(Event.class);
-            resetAccount = lookup.findVirtual(resetClass, "getAccount", MethodType.methodType(holdingsClass));
-
-            Class<? extends Event> removeClass = Class.forName(REMOVE_EVENT, true, loader).asSubclass(Event.class);
-            removeName = lookup.findVirtual(removeClass, "getAccountName", MethodType.methodType(String.class));
-
-            // Holdings (returned by getAccount): getUUID / getName / balance.
-            accountUuid = lookup.findVirtual(holdingsClass, "getUUID", MethodType.methodType(UUID.class));
-            accountName = lookup.findVirtual(holdingsClass, "getName", MethodType.methodType(String.class));
-            accountBalance = lookup.findVirtual(holdingsClass, "balance", MethodType.methodType(double.class));
-
-            // Accounts: the snapshot and wallet totals for reconciliation.
-            try {
-                Class<?> mainClass = Class.forName(ICONOMY_CLASS, true, loader);
-                MethodHandle getAccounts = lookup.findStatic(mainClass, "getAccounts",
-                        MethodType.methodType(Class.forName("io.github.townyadvanced.iconomy.system.Accounts", true, loader)));
-                Class<?> accountsClass = Class.forName("io.github.townyadvanced.iconomy.system.Accounts", true, loader);
-                Class<?> accountClass = Class.forName("io.github.townyadvanced.iconomy.system.Account", true, loader);
-                accountsGet = MethodHandles.collectArguments(lookup.findVirtual(accountsClass, "get",
-                        MethodType.methodType(accountClass, UUID.class, String.class)), 0, getAccounts);
-                accountsValues = MethodHandles.filterReturnValue(getAccounts, lookup.findVirtual(accountsClass, "values",
-                        MethodType.methodType(List.class)));
-                accountsMap = MethodHandles.filterReturnValue(getAccounts, lookup.findVirtual(accountsClass, "getUUIDNameMap",
-                        MethodType.methodType(Map.class)));
-                accountHoldings = lookup.findVirtual(accountClass, "getHoldings", MethodType.methodType(holdingsClass));
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError noAccountsApi) {
-                plugin.getLogger().warning("Ledger account totals unavailable: " + noAccountsApi);
-            }
-
             Files.createDirectories(folder);
             nextSeq.set(Math.max(readSeq(), maxNInLatestFile()) + 1);
             loadSeenRefs();
-            refreshSourceBaselinesAsync();
-
-            register(updateClass, event -> {
-                try {
-                    double before = (double) updatePrevious.invoke(event);
-                    double after = (double) updateBalance.invoke(event);
-                    if (before == after) return;
-                    UUID uuid = (UUID) updateUuid.invoke(event);
-                    String name = (String) updateName.invoke(event);
-                    if (uuid != null) {
-                        lastUpdateAt.put(uuid, System.nanoTime());
-                        lastUpdateBalance.put(uuid, after);
-                    }
-                    recordWallet(uuid, name, before, after);
-                } catch (Throwable e) {
-                    plugin.getLogger().warning("Could not record ledger update: " + e);
-                }
-            });
-            register(setClass, event -> {
-                try {
-                    Object holdings = setAccount.invoke(event);
-                    double after = (double) setBalance.invoke(event);
-                    UUID uuid = (UUID) accountUuid.invoke(holdings);
-                    String name = (String) accountName.invoke(holdings);
-                    onSet(uuid, name, after);
-                } catch (Throwable e) {
-                    plugin.getLogger().warning("Could not record ledger set: " + e);
-                }
-            });
-            register(resetClass, event -> {
-                try {
-                    Object holdings = resetAccount.invoke(event);
-                    UUID uuid = (UUID) accountUuid.invoke(holdings);
-                    double before = (double) accountBalance.invoke(holdings);
-                    if (uuid != null) {
-                        resetPending.add(uuid);
-                        resetBefore.put(uuid, before);
-                    }
-                } catch (Throwable e) {
-                    plugin.getLogger().warning("Could not record ledger reset: " + e);
-                }
-            });
-            register(removeClass, event -> {
-                try {
-                    String name = (String) removeName.invoke(event);
-                    recordRemoval(name);
-                } catch (Throwable e) {
-                    plugin.getLogger().warning("Could not record ledger removal: " + e);
-                }
-            });
-
-            plugin.getServer().getPluginManager().registerEvents(this, plugin);
-            running = true;
-            snapshotBalancesAsync();
-            return true;
-        } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError e) {
-            plugin.getLogger().warning("Ledger disabled, iConomyUnlocked API not as expected: " + e);
-            running = false;
+        } catch (IOException e) {
+            plugin.getLogger().warning("Ledger disabled, its files cannot be read: " + e);
             return false;
         }
+        refreshSourceBaselinesAsync();
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        running = true;
+        snapshotBalancesAsync();
+        return true;
     }
 
-    private void register(Class<? extends Event> eventClass, java.util.function.Consumer<Event> handler) {
-        plugin.getServer().getPluginManager().registerEvent(eventClass, this, EventPriority.MONITOR,
-                (listener, event) -> handler.accept(event), plugin);
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onAccountUpdate(AccountUpdateEvent event) {
+        double before = event.getPrevious();
+        double after = event.getBalance();
+        if (before == after) return;
+        UUID uuid = event.getAccountUUID();
+        if (uuid != null) {
+            lastUpdateAt.put(uuid, System.nanoTime());
+            lastUpdateBalance.put(uuid, after);
+        }
+        recordWallet(uuid, event.getAccountName(), before, after);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onAccountSet(AccountSetEvent event) {
+        Holdings holdings = event.getAccount();
+        onSet(holdings.getUUID(), holdings.getName(), event.getBalance());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onAccountReset(AccountResetEvent event) {
+        Holdings holdings = event.getAccount();
+        UUID uuid = holdings.getUUID();
+        if (uuid == null) return;
+        double before = holdings.balance();
+        resetPending.add(uuid);
+        resetBefore.put(uuid, before);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onAccountRemove(AccountRemoveEvent event) {
+        recordRemoval(event.getAccountName());
     }
 
     public void stop() {
@@ -313,8 +229,7 @@ public class MoneyLedger implements Listener {
         String name = event.getPlayer().getName();
         if (!balancesLoaded || lastKnownBalance.containsKey(uuid)) return;
         try {
-            Object holdings = accountHoldings.invoke(accountsGet.invoke(uuid, name));
-            recordOpening(uuid, name, (double) accountBalance.invoke(holdings));
+            recordOpening(uuid, name, iConomyUnlocked.getAccounts().get(uuid, name).getHoldings().balance());
         } catch (Throwable e) {
             plugin.getLogger().warning("Could not record the opening balance of " + name + ": " + e);
         }
@@ -568,11 +483,7 @@ public class MoneyLedger implements Listener {
         if (uuid != null) {
             String key = uuid.toString();
             double total = dailyPlayerFaucet.merge(key, delta, Double::sum);
-            double limit = playerFaucetLimit(uuid);
-            if (total > limit && dailyPlayerFaucetAlerted.add(key)) {
-                alert("FAUCET", "Player daily faucet total exceeded: " + display(name, uuid)
-                        + " earned " + money(total) + " c today (limit " + money(limit) + " c)");
-            }
+            if (total > faucetLimit(-1) && !dailyPlayerFaucetAlerted.contains(key)) checkFaucetLimit(uuid, name, total);
         }
 
         String sourceKey = reason != null ? reason : (src != null ? src : UNATTRIBUTED);
@@ -597,30 +508,34 @@ public class MoneyLedger implements Listener {
                 || reason.endsWith("_refund");
     }
 
-    private double playerFaucetLimit(UUID uuid) {
-        int seq = queryCoiSequence(uuid);
-        if (seq >= 0 && seq <= 5) {
+    /** CoI answers on the main thread only, and money moves on several. */
+    private void checkFaucetLimit(UUID uuid, String name, double total) {
+        if (!Bukkit.isPrimaryThread()) {
+            if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, () -> checkFaucetLimit(uuid, name, total));
+            return;
+        }
+        double limit = faucetLimit(sequence(uuid));
+        if (total > limit && dailyPlayerFaucetAlerted.add(uuid.toString())) {
+            alert("FAUCET", "Player daily faucet total exceeded: " + display(name, uuid)
+                    + " earned " + money(total) + " c today (limit " + money(limit) + " c)");
+        }
+    }
+
+    private double faucetLimit(int sequence) {
+        if (sequence >= 0 && sequence <= 5) {
             return plugin.getConfig().getDouble("ledger.alerts.faucet-limit-seq5", 8192.0);
         }
-        if (seq == 6 || seq == 7) {
+        if (sequence == 6 || sequence == 7) {
             return plugin.getConfig().getDouble("ledger.alerts.faucet-limit-seq7", 4096.0);
         }
         return plugin.getConfig().getDouble("ledger.alerts.faucet-limit-low", 2048.0);
     }
 
-    private int queryCoiSequence(UUID uuid) {
-        try {
-            Plugin coi = plugin.getServer().getPluginManager().getPlugin("CircleOfImagination");
-            if (coi == null || !coi.isEnabled()) return -1;
-            Object api = coi.getClass().getMethod("getApi").invoke(coi);
-            if (api == null) return -1;
-            Object beyonder = api.getClass().getMethod("getBeyonder", UUID.class).invoke(api, uuid);
-            if (beyonder == null) return -1;
-            Object seq = beyonder.getClass().getMethod("getSequence").invoke(beyonder);
-            return seq instanceof Number num ? num.intValue() : -1;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return -1;
-        }
+    /** -1 for somebody who is no Beyonder. */
+    private int sequence(UUID uuid) {
+        if (!plugin.getServer().getPluginManager().isPluginEnabled("CircleOfImagination")) return -1;
+        CircleOfImaginationApi coi = Bukkit.getServicesManager().load(CircleOfImaginationApi.class);
+        return coi == null ? -1 : coi.beyonders().find(uuid).map(BeyonderView::getLowestSequence).orElse(-1);
     }
 
     private void refreshSourceBaselinesAsync() {
@@ -838,13 +753,10 @@ public class MoneyLedger implements Listener {
     // -------------------------------------------------------------------------
 
     /** Sum of every wallet balance, or null when the account list is not available. */
-    @SuppressWarnings("unchecked")
     public Double totalWallets() {
-        if (accountsValues == null) return null;
         try {
-            List<Double> values = (List<Double>) accountsValues.invoke();
             double total = 0;
-            for (Double value : values) {
+            for (Double value : iConomyUnlocked.getAccounts().values()) {
                 if (value != null) total += value;
             }
             return total;
@@ -856,17 +768,16 @@ public class MoneyLedger implements Listener {
 
     /** Seeds the before-balance cache once at startup so /money set after a restart still shows before. */
     private void snapshotBalancesAsync() {
-        if (accountsGet == null || accountsMap == null || accountHoldings == null) return;
         Thread thread = new Thread(() -> {
             try {
-                Map<UUID, String> accounts = (Map<UUID, String>) accountsMap.invoke();
-                for (Map.Entry<UUID, String> entry : accounts.entrySet()) {
+                Accounts accounts = iConomyUnlocked.getAccounts();
+                for (Map.Entry<UUID, String> entry : accounts.getUUIDNameMap().entrySet()) {
                     if (!running) return;
-                    Object account = accountsGet.invoke(entry.getKey(), entry.getValue());
+                    Account account = accounts.get(entry.getKey(), entry.getValue());
                     if (account == null) continue;
-                    Object holdings = accountHoldings.invoke(account);
+                    Holdings holdings = account.getHoldings();
                     if (holdings == null) continue;
-                    double balance = (double) accountBalance.invoke(holdings);
+                    double balance = holdings.balance();
                     lastKnownBalance.putIfAbsent(entry.getKey(), balance);
                     if (entry.getValue() != null) {
                         uuidToName.putIfAbsent(entry.getKey(), entry.getValue());

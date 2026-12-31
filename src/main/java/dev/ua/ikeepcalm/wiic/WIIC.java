@@ -1,6 +1,7 @@
 package dev.ua.ikeepcalm.wiic;
 
 import dev.ua.ikeepcalm.wiic.api.WalletReceipts;
+import dev.ua.ikeepcalm.wiic.api.WiicApi;
 import dev.ua.ikeepcalm.wiic.commands.*;
 import dev.ua.ikeepcalm.wiic.config.ShopConfig;
 import dev.ua.ikeepcalm.wiic.config.WalletConfig;
@@ -16,6 +17,7 @@ import dev.ua.ikeepcalm.wiic.domain.money.service.ReceiptService;
 import dev.ua.ikeepcalm.wiic.domain.money.service.ReconciliationService;
 import dev.ua.ikeepcalm.wiic.domain.money.service.WeeklyReportService;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketModule;
+import dev.ua.ikeepcalm.wiic.domain.money.service.WiicApiService;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopCatalog;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.ShopPricing;
 import dev.ua.ikeepcalm.wiic.domain.shop.model.MarketIndex;
@@ -150,6 +152,7 @@ public class WIIC extends JavaPlugin {
             return;
         }
         getServer().getServicesManager().register(WalletReceipts.class, receipts, this, ServicePriority.Normal);
+        getServer().getServicesManager().register(WiicApi.class, new WiicApiService(), this, ServicePriority.Normal);
 
         coinCensus = new CoinCensus(this);
         coinCensus.start();

@@ -21,6 +21,13 @@ repositories {
 
     maven { url 'https://repo.codemc.io/repository/creatorfromhell/' }
 
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
+
     // Worlds (net.thenextlvl) — the market world's manager.
     maven {
         name = 'thenextlvlReleases'
@@ -87,7 +94,12 @@ dependencies {
     compileOnly 'net.kyori:adventure-platform-bukkit:4.4.1'
     compileOnly("io.papermc.paper:paper-api:26.4.build.+")
     compileOnly "net.milkbowl.vault:VaultUnlockedAPI:2.19"
+    // The version epoch runs (mysterria-jars epoch.yml); bump both together.
+    compileOnly('maven.modrinth:auoxxgxs:0.0.14') {
+        transitive = false
+    }
     compileOnly 'me.clip:placeholderapi:2.11.6'
+    implementation project(':api')
     implementation("xyz.xenondevs.invui:invui:2.6.0")
     compileOnly 'org.projectlombok:lombok:1.18.44'
     annotationProcessor 'org.projectlombok:lombok:1.18.44'

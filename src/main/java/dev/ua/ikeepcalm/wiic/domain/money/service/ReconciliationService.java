@@ -3,16 +3,16 @@ package dev.ua.ikeepcalm.wiic.domain.money.service;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import dev.ua.ikeepcalm.coi.api.CircleOfImaginationApi;
 import dev.ua.ikeepcalm.wiic.WIIC;
+import dev.ua.ikeepcalm.wiic.api.OwedMoney;
 import dev.ua.ikeepcalm.wiic.domain.agora.integration.LandsHook;
 import dev.ua.ikeepcalm.wiic.domain.agora.market.model.MarketModule;
 import dev.ua.ikeepcalm.wiic.domain.money.model.LedgerLine;
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +43,8 @@ public class ReconciliationService {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final double DRIFT_TOLERANCE = 0.5;
+    private static final String COI = "CircleOfImagination";
+    private static final String FACTIONS = "MysterriaFactions";
 
     public static final class Snapshot {
         public String at;
@@ -148,10 +150,8 @@ public class ReconciliationService {
         Runnable collectMain = () -> {
             double landsTotal = readLandsTotal();
             List<String> silent = new ArrayList<>();
-            double coiOwed = readPluginDouble("CircleOfImagination", "owedTotal", silent);
-            CompletableFuture<?> factionsAsync = readFactionsMailbox();
-            double factionsNow = factionsAsync == null
-                    ? readPluginDouble("MysterriaFactions", "mailboxMoneyTotal", silent) : 0.0;
+            double coiOwed = readCoiOwed(silent);
+            CompletableFuture<Double> factionsAsync = readFactionsMailbox(silent);
             long coinsOut = plugin.getMintBook() != null ? plugin.getMintBook().coinsOutValue() : 0L;
             List<String> mintViolations = plugin.getMintBook() != null
                     ? plugin.getMintBook().integrityViolations()
@@ -159,13 +159,11 @@ public class ReconciliationService {
 
             Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
                 try {
-                    double factionsMailbox = factionsNow;
-                    if (factionsAsync != null) {
-                        try {
-                            factionsMailbox = ((Number) factionsAsync.get(2, TimeUnit.MINUTES)).doubleValue();
-                        } catch (ExecutionException | TimeoutException | RuntimeException e) {
-                            silent.add("MysterriaFactions");
-                        }
+                    double factionsMailbox = 0.0;
+                    try {
+                        factionsMailbox = factionsAsync.get(2, TimeUnit.MINUTES);
+                    } catch (ExecutionException | TimeoutException | RuntimeException e) {
+                        silent.add(FACTIONS);
                     }
                     if (!silent.isEmpty()) {
                         plugin.getLogger().warning("Balance check: " + String.join(", ", silent)
@@ -347,30 +345,29 @@ public class ReconciliationService {
         }
     }
 
-    /** The mailbox total Factions reads off the main thread, or null when it is missing or too old for that. */
-    private CompletableFuture<?> readFactionsMailbox() {
-        Plugin factions = plugin.getServer().getPluginManager().getPlugin("MysterriaFactions");
-        if (factions == null || !factions.isEnabled()) return null;
-        try {
-            return (CompletableFuture<?>) factions.getClass().getMethod("mailboxMoneyTotalAsync").invoke(factions);
-        } catch (NoSuchMethodException older) {
-            return null;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return CompletableFuture.failedFuture(e);
+    private CompletableFuture<Double> readFactionsMailbox(List<String> silent) {
+        OwedMoney factions = Bukkit.getServicesManager().load(OwedMoney.class);
+        if (factions != null) {
+            try {
+                return factions.total();
+            } catch (RuntimeException e) {
+                return CompletableFuture.failedFuture(e);
+            }
         }
+        if (plugin.getServer().getPluginManager().isPluginEnabled(FACTIONS)) silent.add(FACTIONS);
+        return CompletableFuture.completedFuture(0.0);
     }
 
-    private double readPluginDouble(String pluginName, String methodName, List<String> silent) {
+    private double readCoiOwed(List<String> silent) {
+        if (!plugin.getServer().getPluginManager().isPluginEnabled(COI)) return 0.0;
+        CircleOfImaginationApi coi = Bukkit.getServicesManager().load(CircleOfImaginationApi.class);
         try {
-            Plugin target = plugin.getServer().getPluginManager().getPlugin(pluginName);
-            if (target == null || !target.isEnabled()) return 0.0;
-            Method m = target.getClass().getMethod(methodName);
-            Object value = m.invoke(target);
-            return value instanceof Number n ? n.doubleValue() : 0.0;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            silent.add(pluginName);
-            return 0.0;
+            if (coi != null) return coi.economy().owedTotal();
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().warning("CoI could not say what it owes: " + e);
         }
+        silent.add(COI);
+        return 0.0;
     }
 
     private record FileDigest(long lines, String sha256) {

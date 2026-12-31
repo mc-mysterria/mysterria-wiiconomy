@@ -1,4 +1,4 @@
-/build
+build/
 /run
 /.idea
 /.gradle
