@@ -139,6 +139,8 @@ public class CourierService {
                 return;
             }
             contracted.add(uuid);
+            // the horn is in escrow now: a crash must not hand it back
+            if (player.isConnected()) player.saveData();
             TransactionLogger.logNote(player, "MARKET COURIER horn deposited (" + courierType + ")");
             callback.accept(DepositResult.SUCCESS);
         }, error -> {

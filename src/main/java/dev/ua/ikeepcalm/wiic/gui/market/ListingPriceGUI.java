@@ -418,6 +418,10 @@ public class ListingPriceGUI {
         }
 
         services.listings().createListing(player, snapshot, price, plotId, outcome -> {
+            // the market holds the goods now: a crash must not hand them back
+            if ((outcome.result() == ListingService.Result.SUCCESS || outcome.itemRetained()) && player.isConnected()) {
+                player.saveData();
+            }
             var config = services.config();
             if (outcome.result() == ListingService.Result.SUCCESS) {
                 services.feedback().listed(player);
