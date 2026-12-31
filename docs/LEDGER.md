@@ -57,6 +57,9 @@ vault.deposit(...);   // the next wallet change on this thread carries the tag
 The tag is single-use: the next wallet change on that thread consumes it. WIIC's own deposit,
 withdraw, ore sale, `/pay`, mint, burn and hold all tag their lines this way.
 
+`wiic:test_identity_left` empties the wallet of a test account (`_T` name in the LuckPerms group `testing`, which the proxy
+hands out only during maintenance) when it leaves or the server stops.
+
 ## Staff commands
 
 See the `/ledger` commands for reading it: `/ledger player <name> [days]`, `/ledger mark <mark>`,

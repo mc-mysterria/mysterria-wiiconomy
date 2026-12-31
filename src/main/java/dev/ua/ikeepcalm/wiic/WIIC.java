@@ -24,6 +24,7 @@ import dev.ua.ikeepcalm.wiic.domain.shop.model.MarketIndex;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.PurchaseService;
 import dev.ua.ikeepcalm.wiic.domain.shop.service.ShopServices;
 import dev.ua.ikeepcalm.wiic.domain.wallet.models.WalletRecipe;
+import dev.ua.ikeepcalm.wiic.listeners.TestIdentityMoneyListener;
 import dev.ua.ikeepcalm.wiic.listeners.VillagerListener;
 import dev.ua.ikeepcalm.wiic.listeners.WalletListener;
 import dev.ua.ikeepcalm.wiic.utils.LatestWrite;
@@ -176,6 +177,8 @@ public class WIIC extends JavaPlugin {
             Objects.requireNonNull(getCommand("wiicmarket")).setTabCompleter(marketCommand);
         }
 
+        registerEvents(new TestIdentityMoneyListener());
+
         reconciliation = new ReconciliationService(this);
         reconciliation.start();
         weeklyReport = new WeeklyReportService(this);
@@ -205,6 +208,7 @@ public class WIIC extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (ledger != null) getServer().getOnlinePlayers().forEach(TestIdentityMoneyListener::revoke);
         if (weeklyReport != null) weeklyReport.stop();
         if (reconciliation != null) reconciliation.stop();
         if (coinCensus != null) coinCensus.stop();
