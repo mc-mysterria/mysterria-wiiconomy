@@ -3,7 +3,7 @@ version: '${version}'
 main: dev.ua.ikeepcalm.wiic.WIIC
 api-version: '26.4'
 depend: [ iConomyUnlocked, Vault ]
-softdepend: [ Citizens, Lands, Worlds, UndeadPostmans, CircleOfImagination, SacredOrder, MysterriaFactions ]
+softdepend: [ Citizens, Lands, Worlds, UndeadPostmans, CircleOfImagination, SacredOrder ]
 commands:
   wallet:
     description: Check your wallet debug information
