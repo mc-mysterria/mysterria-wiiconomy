@@ -21,6 +21,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.type.Door;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.Nullable;
@@ -445,10 +446,12 @@ public class EntranceService {
     // Helpers
     // -------------------------------------------------------------------------
 
-    // Paper refuses to move a player to another world while somebody sits on them. Not player.eject(): that leaves
-    // the rider on GSit's invisible seat.
+    // Paper refuses to move a player to another world while anything rides them, and CoI's Fortune wheel always does.
+    // Not player.eject(): that leaves a rider on GSit's invisible seat.
     private static void dropRider(Player player, Location to) {
-        if (!to.getWorld().equals(player.getWorld()) && Bukkit.getPluginManager().isPluginEnabled("GSit")) {
+        if (to.getWorld().equals(player.getWorld())) return;
+        player.getPassengers().stream().filter(Display.class::isInstance).forEach(player::removePassenger);
+        if (Bukkit.getPluginManager().isPluginEnabled("GSit")) {
             GSitAPI.stopPlayerSit(player, StopReason.PLUGIN);
         }
     }
