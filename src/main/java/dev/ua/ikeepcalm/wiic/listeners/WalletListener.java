@@ -51,7 +51,9 @@ public class WalletListener implements Listener {
         Player p = event.getPlayer();
         ItemStack item = event.getItem();
 
-        if (WalletGUI.playersWithOpenWallets.contains(p) || WalletUtil.isWallet(p.getInventory().getItemInOffHand())) {
+        boolean open = event.getAction() == Action.PHYSICAL
+                ? WalletGUI.playersWithOpenWallets.containsKey(p) : hasOpenWallet(p);
+        if (open || WalletUtil.isWallet(p.getInventory().getItemInOffHand())) {
             event.setCancelled(true);
             return;
         }
@@ -63,14 +65,25 @@ public class WalletListener implements Listener {
     }
 
     public void startOpeningVault(Player p) {
-        if (WalletGUI.playersWithOpenWallets.contains(p)) return;
-        WalletGUI.playersWithOpenWallets.add(p);
-        Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE, () -> openVaultInventory(p));
+        if (hasOpenWallet(p)) return;
+        long opened = System.currentTimeMillis();
+        WalletGUI.playersWithOpenWallets.put(p, opened);
+        Bukkit.getScheduler().runTaskAsynchronously(WIIC.INSTANCE,
+                () -> openVaultInventory(p, () -> WalletGUI.playersWithOpenWallets.remove(p, opened)));
+    }
+
+    // A client that shows a window cannot click the world or type a command, so this one never showed it.
+    private boolean hasOpenWallet(Player p) {
+        Long opened = WalletGUI.playersWithOpenWallets.get(p);
+        if (opened == null || System.currentTimeMillis() - opened < 3000) return opened != null;
+        p.closeInventory();
+        WalletGUI.playersWithOpenWallets.remove(p);
+        return false;
     }
 
     @EventHandler
     public void onItemsSwap(PlayerSwapHandItemsEvent event) {
-        if (WalletGUI.playersWithOpenWallets.contains(event.getPlayer())) {
+        if (WalletGUI.playersWithOpenWallets.containsKey(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -105,7 +118,7 @@ public class WalletListener implements Listener {
             }
         }
 
-        if (!WalletGUI.playersWithOpenWallets.contains(player)) return;
+        if (!WalletGUI.playersWithOpenWallets.containsKey(player)) return;
         // Belt-and-suspenders: block offhand swaps while the wallet session is
         // active but the player is looking at their own crafting view (no chest GUI).
         if (event.getInventory().getType() == InventoryType.CRAFTING && (event.getSlot() == 40 || event.getAction() == InventoryAction.HOTBAR_SWAP)) {
@@ -123,7 +136,7 @@ public class WalletListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onItemDrop(PlayerDropItemEvent event) {
         if (WindowManager.getInstance().getOpenWindow(event.getPlayer()) != null
-                || WalletGUI.playersWithOpenWallets.contains(event.getPlayer())) {
+                || WalletGUI.playersWithOpenWallets.containsKey(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -236,17 +249,17 @@ public class WalletListener implements Listener {
     }
 
     // Function to open the vault inventory
-    private void openVaultInventory(Player player) {
+    private void openVaultInventory(Player player, Runnable onClose) {
         if (WIIC.getEcon() != null) {
             BigDecimal balance = VaultUtil.balance(player.getUniqueId());
             player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1, 1);
             Bukkit.getScheduler().runTask(WIIC.INSTANCE, () -> new WalletGUI(
                     priceAppraiser,
                     soldItemsManager
-            ).open(player, balance, () -> WalletGUI.playersWithOpenWallets.remove(player)));
+            ).open(player, balance, onClose));
         } else {
             ChatUtil.send(player, ChatUtil.WALLET, "<#FF8080>Your wallet cannot be opened right now. Try again later.");
-            WalletGUI.playersWithOpenWallets.remove(player);
+            onClose.run();
         }
     }
 

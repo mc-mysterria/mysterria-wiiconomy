@@ -22,9 +22,8 @@ import xyz.xenondevs.invui.item.Item;
 import xyz.xenondevs.invui.window.Window;
 
 import java.math.BigDecimal;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Main Wallet GUI — the player's hub for balance, stats, and navigation.
@@ -46,7 +45,8 @@ import java.util.Set;
  */
 public class WalletGUI {
 
-    public static final Set<Player> playersWithOpenWallets = new HashSet<>();
+    /** When each wallet was opened. */
+    public static final Map<Player, Long> playersWithOpenWallets = new HashMap<>();
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
 
